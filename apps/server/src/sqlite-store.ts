@@ -4,7 +4,9 @@ import {
   defaultRoleModels,
   normalizeAcl,
   seedLibraryEntries,
+  LibraryCatalog,
   type ArtifactKind,
+  type GovernanceSnapshot,
   type CouncilStore,
   type GateLogRecord,
   type IssueRecord,
@@ -28,7 +30,10 @@ import {
 } from "./db";
 
 export class SqliteCouncilStore implements CouncilStore {
-  constructor(private readonly db: ReturnType<typeof openDatabase>["db"]) {}
+  constructor(
+    private readonly db: ReturnType<typeof openDatabase>["db"],
+    private readonly sqlite?: ReturnType<typeof openDatabase>["sqlite"],
+  ) {}
 
   async listIssues(): Promise<IssueRecord[]> {
     const rows = await this.db.select().from(issues);
@@ -191,51 +196,87 @@ export class SqliteCouncilStore implements CouncilStore {
   }
 
   async listLibrary(filter?: { category?: NobelCategory; q?: string }): Promise<LibraryEntry[]> {
-    const rows = await this.db.select().from(libraryEntries);
-    let entries = rows.map(rowToLibrary);
-    if (filter?.category) {
-      entries = entries.filter((item) => item.category === filter.category);
-    }
-    if (filter?.q) {
-      const q = filter.q.toLowerCase();
-      entries = entries.filter((item) =>
-        `${item.title} ${item.summary} ${item.body} ${item.tags.join(" ")}`
-          .toLowerCase()
-          .includes(q),
-      );
-    }
-    return entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const catalog = await this.getLibraryCatalog();
+    return catalog.listCurrent(filter);
   }
 
   async getLibraryEntry(id: string): Promise<LibraryEntry | null> {
-    const rows = await this.db
-      .select()
-      .from(libraryEntries)
-      .where(eq(libraryEntries.id, id));
-    return rows[0] ? rowToLibrary(rows[0]) : null;
+    const catalog = await this.getLibraryCatalog();
+    return catalog.listCurrent({ includeRetracted: true }).find((item) => item.id === id) ?? null;
   }
 
   async saveLibraryEntry(entry: LibraryEntry): Promise<void> {
-    await this.db
-      .insert(libraryEntries)
-      .values({
-        id: entry.id,
+    const catalog = await this.getLibraryCatalog();
+    const existing = catalog.works.get(entry.id);
+    catalog.write({
+      workId: entry.id,
+      title: entry.title,
+      category: entry.category,
+      tags: entry.tags,
+      summary: entry.summary,
+      body: entry.body,
+      sourceLevel: entry.sourceLevel,
+      sourceUrl: entry.sourceUrl,
+      authorityTier: entry.authorityTier,
+      scope: entry.scope,
+      speciality: entry.speciality,
+      issuer: entry.issuer,
+      claimKey: entry.claimKey,
+      actorType: entry.sourceNode === "research" ? "agent" : "human",
+      actorId: entry.sourceNode ?? "human",
+      issueId: entry.sourceIssueId,
+      nodeId: entry.sourceNode,
+      reason: existing ? "library update" : "library create",
+    });
+    await this.saveLibraryCatalog(catalog);
+  }
+
+  async deleteLibraryEntry(id: string): Promise<void> {
+    const catalog = await this.getLibraryCatalog();
+    if (!catalog.works.has(id)) return;
+    catalog.retract(id, { actorType: "human", actorId: "human", reason: "retract" });
+    await this.saveLibraryCatalog(catalog);
+  }
+
+  async getLibraryCatalog(): Promise<LibraryCatalog> {
+    const stored = await this.readJson<GovernanceSnapshot>("library_governance");
+    const catalog = new LibraryCatalog();
+    if (stored?.works?.length) {
+      catalog.load(stored);
+      return catalog;
+    }
+    const rows = await this.db.select().from(libraryEntries);
+    for (const row of rows) {
+      const entry = rowToLibrary(row);
+      catalog.write({
+        workId: entry.id,
         title: entry.title,
         category: entry.category,
-        tags: JSON.stringify(entry.tags),
+        tags: entry.tags,
         summary: entry.summary,
         body: entry.body,
         sourceLevel: entry.sourceLevel,
         sourceUrl: entry.sourceUrl,
-        verificationStatus: entry.verificationStatus,
-        sourceIssueId: entry.sourceIssueId,
-        sourceNode: entry.sourceNode,
-        createdAt: entry.createdAt,
-        updatedAt: entry.updatedAt,
-      })
-      .onConflictDoUpdate({
-        target: libraryEntries.id,
-        set: {
+        actorType: entry.sourceNode === "research" ? "agent" : "human",
+        actorId: entry.sourceNode ?? "migration",
+        issueId: entry.sourceIssueId,
+        nodeId: entry.sourceNode,
+        reason: "migrate library_entries",
+      });
+    }
+    if (rows.length) await this.saveLibraryCatalog(catalog);
+    return catalog;
+  }
+
+  async saveLibraryCatalog(catalog: LibraryCatalog): Promise<void> {
+    const snapshot = catalog.snapshot();
+    await this.writeJson("library_governance", snapshot);
+    await this.syncGovernanceTables(snapshot);
+    for (const entry of catalog.listCurrent({ includeRetracted: true })) {
+      await this.db
+        .insert(libraryEntries)
+        .values({
+          id: entry.id,
           title: entry.title,
           category: entry.category,
           tags: JSON.stringify(entry.tags),
@@ -246,13 +287,100 @@ export class SqliteCouncilStore implements CouncilStore {
           verificationStatus: entry.verificationStatus,
           sourceIssueId: entry.sourceIssueId,
           sourceNode: entry.sourceNode,
+          createdAt: entry.createdAt,
           updatedAt: entry.updatedAt,
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: libraryEntries.id,
+          set: {
+            title: entry.title,
+            category: entry.category,
+            tags: JSON.stringify(entry.tags),
+            summary: entry.summary,
+            body: entry.body,
+            sourceLevel: entry.sourceLevel,
+            sourceUrl: entry.sourceUrl,
+            verificationStatus: entry.verificationStatus,
+            sourceIssueId: entry.sourceIssueId,
+            sourceNode: entry.sourceNode,
+            updatedAt: entry.updatedAt,
+          },
+        });
+    }
   }
 
-  async deleteLibraryEntry(id: string): Promise<void> {
-    await this.db.delete(libraryEntries).where(eq(libraryEntries.id, id));
+  private async syncGovernanceTables(snapshot: GovernanceSnapshot) {
+    if (!this.sqlite) return;
+    this.sqlite.exec("DELETE FROM library_works");
+    this.sqlite.exec("DELETE FROM library_revisions");
+    this.sqlite.exec("DELETE FROM library_change_ledger");
+    this.sqlite.exec("DELETE FROM task_library_changes");
+    this.sqlite.exec("DELETE FROM library_relations");
+    this.sqlite.exec("DELETE FROM library_conflicts");
+    const workStmt = this.sqlite.prepare(`INSERT INTO library_works (
+      work_id, title, category, authority_tier, tier_confirmed_by, issuer, scope, speciality,
+      source_level, source_url, current_revision_id, status, flag, human_locked, claim_key, tags, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const work of snapshot.works) {
+      workStmt.run(
+        work.workId, work.title, work.category, work.authorityTier, work.tierConfirmedBy ?? null,
+        work.issuer ?? null, work.scope, work.speciality, work.sourceLevel, work.sourceUrl ?? null,
+        work.currentRevisionId, work.status, work.flag, work.humanLocked ? 1 : 0, work.claimKey ?? null,
+        JSON.stringify(work.tags), work.createdAt,
+      );
+    }
+    const revStmt = this.sqlite.prepare(`INSERT INTO library_revisions (
+      revision_id, work_id, revision_no, parent_revision_id, title, summary, body, tags, content_hash,
+      rank, revision_state, actor_type, actor_id, issue_id, node_id, run_id, reason, valid_from, valid_to,
+      recorded_at, superseded_at, diff_patch
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const rev of snapshot.revisions) {
+      revStmt.run(
+        rev.revisionId, rev.workId, rev.revisionNo, rev.parentRevisionId ?? null, rev.title, rev.summary,
+        rev.body, JSON.stringify(rev.tags), rev.contentHash, rev.rank, rev.revisionState, rev.actorType,
+        rev.actorId, rev.issueId ?? null, rev.nodeId ?? null, rev.runId ?? null, rev.reason,
+        rev.validFrom ?? null, rev.validTo ?? null, rev.recordedAt, rev.supersededAt ?? null, rev.diffPatch,
+      );
+    }
+    const ledgerStmt = this.sqlite.prepare(`INSERT INTO library_change_ledger (
+      seq, at, action, work_id, revision_id, conflict_id, actor_type, actor_id, issue_id, node_id,
+      reason, before_hash, after_hash, prev_entry_hash, entry_hash
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of snapshot.ledger) {
+      ledgerStmt.run(
+        row.seq, row.at, row.action, row.workId ?? null, row.revisionId ?? null, row.conflictId ?? null,
+        row.actorType, row.actorId, row.issueId ?? null, row.nodeId ?? null, row.reason,
+        row.beforeHash ?? null, row.afterHash ?? null, row.prevEntryHash, row.entryHash,
+      );
+    }
+    const taskStmt = this.sqlite.prepare(`INSERT INTO task_library_changes (
+      issue_id, run_id, node_id, work_id, revision_id, change_kind, conflict_id, at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of snapshot.taskChanges) {
+      taskStmt.run(
+        row.issueId, row.runId, row.nodeId, row.workId, row.revisionId ?? null, row.changeKind,
+        row.conflictId ?? null, row.at,
+      );
+    }
+    const relStmt = this.sqlite.prepare(`INSERT INTO library_relations (
+      from_work_id, to_work_id, relation, created_by_issue, at
+    ) VALUES (?, ?, ?, ?, ?)`);
+    for (const row of snapshot.relations) {
+      relStmt.run(row.fromWorkId, row.toWorkId, row.relation, row.createdByIssue ?? null, row.at);
+    }
+    const conflictStmt = this.sqlite.prepare(`INSERT INTO library_conflicts (
+      conflict_id, work_a, revision_a, work_b, revision_b, conflict_type, rule_applied, detected_by,
+      detected_issue_id, detected_at, status, resolution, resolved_by, resolved_reason, resolved_at,
+      tenth_man_suggestion, evidence
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of snapshot.conflicts) {
+      conflictStmt.run(
+        row.conflictId, row.workA, row.revisionA, row.workB, row.revisionB, row.conflictType,
+        row.ruleApplied, row.detectedBy, row.detectedIssueId ?? null, row.detectedAt, row.status,
+        row.resolution ?? null, row.resolvedBy ?? null, row.resolvedReason ?? null, row.resolvedAt ?? null,
+        row.tenthManSuggestion ?? null, row.evidence,
+      );
+    }
   }
 
   async seedLibraryIfEmpty(locale: "en" | "zh-CN" = "en") {

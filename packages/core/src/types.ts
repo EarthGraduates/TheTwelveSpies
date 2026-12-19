@@ -162,7 +162,7 @@ export interface LibrarySavedRef {
   id: string;
   title: string;
   category: NobelCategory;
-  action: "created" | "updated";
+  action: "created" | "updated" | "proposed";
 }
 
 export interface MajorityReport {
@@ -192,6 +192,16 @@ export interface LibraryEntry {
   sourceNode?: string;
   createdAt: string;
   updatedAt: string;
+  authorityTier?: 0 | 1 | 2 | 3 | 4;
+  scope?: string;
+  speciality?: "general" | "special";
+  issuer?: string;
+  status?: "active" | "superseded" | "overridden_by_higher" | "retracted";
+  flag?: "none" | "disputed" | "negative" | "risk" | "proposed";
+  rank?: "preferred" | "normal" | "deprecated" | "superseded";
+  currentRevisionId?: string;
+  humanLocked?: boolean;
+  claimKey?: string;
 }
 
 export interface LibraryAccess {
@@ -243,6 +253,7 @@ export interface Resolution {
   acceptanceCriteria: AcceptanceCriterion[];
   assignees: Assignee[];
   quantitativeNotes: string;
+  citedLibraryIds?: string[];
 }
 
 export interface DeliveryEvidence {
@@ -300,6 +311,7 @@ export interface ProviderSettings {
   compatibleBaseUrl?: string;
   defaultProvider: ProviderKind;
   locale?: "en" | "zh-CN";
+  autoTriggerCouncilOnMarkdownEdit?: boolean;
 }
 
 export interface TokenUsage {

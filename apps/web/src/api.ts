@@ -75,6 +75,14 @@ export interface LibraryEntry {
   sourceNode?: string;
   createdAt: string;
   updatedAt: string;
+  authorityTier?: number;
+  scope?: string;
+  speciality?: string;
+  status?: string;
+  flag?: string;
+  rank?: string;
+  currentRevisionId?: string;
+  humanLocked?: boolean;
 }
 
 export interface IssueDetail {
@@ -127,7 +135,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(evidence),
     }),
-  getConfig: () => request<{ models: RoleModel[]; acls: RoleAcl[]; settings: Record<string, string> }>("/api/config"),
+  getConfig: () => request<{ models: RoleModel[]; acls: RoleAcl[]; settings: Record<string, string | boolean> }>("/api/config"),
   saveConfig: (body: unknown) =>
     request("/api/config", { method: "PUT", body: JSON.stringify(body) }),
   listLibrary: (params?: { category?: string; q?: string }) => {
@@ -152,4 +160,48 @@ export const api = {
     }),
   deleteLibrary: (id: string) =>
     request(`/api/library/${id}`, { method: "DELETE" }),
+  libraryHistory: (id: string) =>
+    request<{
+      work: Record<string, unknown>;
+      revisions: Array<{
+        revisionId: string;
+        revisionNo: number;
+        actorType: string;
+        actorId: string;
+        reason: string;
+        recordedAt: string;
+        diffPatch: string;
+        revisionState: string;
+      }>;
+      conflicts: Array<Record<string, string>>;
+    }>(`/api/library/${id}/history`),
+  listConflicts: () =>
+    request<{
+      conflicts: Array<{
+        conflictId: string;
+        conflictType: string;
+        status: string;
+        workA: string;
+        workB: string;
+        ruleApplied: string;
+        tenthManSuggestion?: string;
+        evidence: string;
+      }>;
+    }>("/api/library/conflicts"),
+  suggestConflict: (id: string, suggestion: string) =>
+    request(`/api/library/conflicts/${id}/suggest`, {
+      method: "POST",
+      body: JSON.stringify({ suggestion }),
+    }),
+  resolveConflict: (id: string, body: unknown) =>
+    request(`/api/library/conflicts/${id}/resolve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  syncMarkdown: () =>
+    request<{ results: unknown[] }>("/api/library/sync-markdown", { method: "POST" }),
+  libraryLedger: () =>
+    request<{ ledger: Array<{ seq: number; action: string; reason: string; at: string }> }>(
+      "/api/library/ledger",
+    ),
 };

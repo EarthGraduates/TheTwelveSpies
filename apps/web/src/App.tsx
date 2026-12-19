@@ -808,6 +808,10 @@ function LibraryPage({ locale }: { locale: Locale }) {
   const [selected, setSelected] = useState<LibraryEntry | null>(null);
   const [editing, setEditing] = useState<Partial<LibraryEntry> | null>(null);
   const [error, setError] = useState("");
+  const [autoTrigger, setAutoTrigger] = useState(false);
+  const [history, setHistory] = useState<Array<{ revisionNo: number; actorType: string; reason: string; diffPatch: string; recordedAt: string }>>([]);
+  const [conflicts, setConflicts] = useState<Array<{ conflictId: string; conflictType: string; status: string; workA: string; workB: string; evidence: string; tenthManSuggestion?: string }>>([]);
+  const [ledger, setLedger] = useState<Array<{ seq: number; action: string; reason: string }>>([]);
 
   async function refresh() {
     const data = await api.listLibrary({
@@ -816,6 +820,12 @@ function LibraryPage({ locale }: { locale: Locale }) {
     });
     setEntries(data.entries);
     setCounts(data.counts);
+    const conflictData = await api.listConflicts();
+    setConflicts(conflictData.conflicts);
+    const ledgerData = await api.libraryLedger();
+    setLedger(ledgerData.ledger.slice(-8));
+    const config = await api.getConfig();
+    setAutoTrigger(Boolean(config.settings.autoTriggerCouncilOnMarkdownEdit));
   }
 
   useEffect(() => {
@@ -846,7 +856,28 @@ function LibraryPage({ locale }: { locale: Locale }) {
         })}
       </aside>
       <main className="min-w-0 flex-1 overflow-auto p-5">
+        <label className="mb-3 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={autoTrigger}
+            onChange={async (e) => {
+              const next = e.target.checked;
+              setAutoTrigger(next);
+              await api.saveConfig({ settings: { autoTriggerCouncilOnMarkdownEdit: next } });
+            }}
+          />
+          {t("autoTrigger")}
+        </label>
         <div className="mb-4 flex gap-2">
+          <button
+            className="rounded border border-[var(--line)] px-3 py-2 text-sm"
+            onClick={async () => {
+              await api.syncMarkdown();
+              await refresh();
+            }}
+          >
+            {t("syncMarkdown")}
+          </button>
           <input
             className="flex-1 rounded bg-[var(--panel-2)] px-3 py-2 text-sm"
             placeholder={t("searchLibrary")}
@@ -876,17 +907,62 @@ function LibraryPage({ locale }: { locale: Locale }) {
             <button
               key={entry.id}
               className="rounded border border-[var(--line)] p-3 text-left"
-              onClick={() => setSelected(entry)}
+              onClick={async () => {
+                setSelected(entry);
+                const detail = await api.libraryHistory(entry.id);
+                setHistory(detail.revisions);
+              }}
             >
               <div className="text-sm">{entry.title}</div>
               <div className="mt-1 text-xs text-[var(--muted)]">
-                {t(entry.category)} ｜ {entry.sourceLevel} ｜{" "}
-                {entry.verificationStatus}
+                {t(entry.category)} | {entry.sourceLevel} | T{entry.authorityTier ?? "?"} | {entry.flag ?? "none"} | {entry.status ?? "active"}
               </div>
               <div className="mt-2 text-xs text-[var(--muted)]">{entry.summary}</div>
             </button>
           ))}
         </div>
+        <h3 className="mt-6 text-sm text-[var(--brass)]">{t("conflicts")}</h3>
+        {conflicts.map((conflict) => (
+          <div key={conflict.conflictId} className="mt-2 rounded border border-[var(--line)] p-3 text-xs">
+            <div>
+              {conflict.conflictType} · {conflict.status} · {conflict.workA} / {conflict.workB}
+            </div>
+            <div className="text-[var(--muted)]">{conflict.evidence}</div>
+            {conflict.tenthManSuggestion ? <div>{conflict.tenthManSuggestion}</div> : null}
+            {conflict.status === "open" ? (
+              <div className="mt-2 flex gap-2">
+                <button
+                  className="rounded border border-[var(--line)] px-2 py-1"
+                  onClick={async () => {
+                    await api.suggestConflict(conflict.conflictId, "Tenth Man: keep the higher or human-locked side pending review.");
+                    await refresh();
+                  }}
+                >
+                  {t("suggest")}
+                </button>
+                <button
+                  className="rounded border border-[var(--brass)] px-2 py-1"
+                  onClick={async () => {
+                    await api.resolveConflict(conflict.conflictId, {
+                      resolution: "human confirmed",
+                      reason: "Human final confirmation",
+                      acceptProposal: false,
+                    });
+                    await refresh();
+                  }}
+                >
+                  {t("resolve")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ))}
+        <h3 className="mt-6 text-sm text-[var(--brass)]">{t("ledgerTitle")}</h3>
+        {ledger.map((item) => (
+          <div key={item.seq} className="text-xs text-[var(--muted)]">
+            #{item.seq} {item.action} · {item.reason}
+          </div>
+        ))}
       </main>
       {selected ? (
         <aside className="w-[380px] shrink-0 overflow-auto border-l border-[var(--line)] p-4">
@@ -902,6 +978,18 @@ function LibraryPage({ locale }: { locale: Locale }) {
           {selected.sourceUrl ? (
             <div className="mt-3 text-xs">{t("sourceUrl")}: {selected.sourceUrl}</div>
           ) : null}
+          <div className="mt-3 text-xs text-[var(--muted)]">
+            {t("tier")} T{selected.authorityTier ?? "?"} | {t("flag")} {selected.flag ?? "none"} | {selected.speciality ?? "general"} | {selected.scope || "—"}
+          </div>
+          <h3 className="mt-4 text-sm text-[var(--brass)]">{t("history")}</h3>
+          {history.map((item) => (
+            <details key={item.revisionNo} className="mt-2 rounded border border-[var(--line)] p-2 text-xs">
+              <summary>
+                r{item.revisionNo} · {item.actorType} · {item.reason}
+              </summary>
+              <pre className="mt-2 whitespace-pre-wrap text-[var(--muted)]">{item.diffPatch}</pre>
+            </details>
+          ))}
           <div className="mt-4 flex gap-2">
             <button
               className="rounded border border-[var(--brass)] px-3 py-1 text-sm"
@@ -987,7 +1075,7 @@ function ConfigPage({ locale }: { locale: Locale }) {
   const t = (key: string) => translate(locale, key);
   const [models, setModels] = useState<RoleModel[]>([]);
   const [acls, setAcls] = useState<RoleAcl[]>([]);
-  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [settings, setSettings] = useState<Record<string, string | boolean>>({});
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -1122,7 +1210,7 @@ function ConfigPage({ locale }: { locale: Locale }) {
             <input
               type={key.toLowerCase().includes("key") ? "password" : "text"}
               className="w-full rounded bg-[var(--panel-2)] px-2 py-1"
-              value={settings[key] ?? ""}
+              value={String(settings[key] ?? "")}
               onChange={(e) => setSettings({ ...settings, [key]: e.target.value })}
             />
           </label>

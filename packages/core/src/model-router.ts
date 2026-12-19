@@ -230,6 +230,7 @@ export function defaultProviderSettings(): ProviderSettings {
   return {
     defaultProvider: "demo",
     locale: "en",
+    autoTriggerCouncilOnMarkdownEdit: false,
     openrouterBaseUrl: "https://openrouter.ai/api/v1",
     litellmBaseUrl: "http://127.0.0.1:4000/v1",
   };

@@ -19,12 +19,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase } from "./db";
 import { persistIssueFiles, persistLibraryFiles, writeDemoEvidence } from "./export-files";
+import { startLibraryWatcher, syncAllMarkdown } from "./markdown-sync";
 import { DB_PATH, WEB_DIST } from "./paths";
 import { seedIfEmpty } from "./seed";
 import { SqliteCouncilStore } from "./sqlite-store";
 
-const { db } = openDatabase(DB_PATH);
-const store = new SqliteCouncilStore(db);
+const { db, sqlite } = openDatabase(DB_PATH);
+const store = new SqliteCouncilStore(db, sqlite);
 
 type Listener = (payload: string) => void;
 const listeners = new Map<string, Set<Listener>>();
@@ -38,11 +39,17 @@ function publish(issueId: string, event: unknown) {
 const orchestrator = new CouncilOrchestrator({
   store,
   persistFiles: persistIssueFiles,
-  persistLibrary: persistLibraryFiles,
+  persistLibrary: async () => {
+    await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
+  },
   onEvent: (event) => publish(event.issueId, event),
 });
 
 await seedIfEmpty(store);
+await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
+startLibraryWatcher(store, orchestrator, async (catalog) => {
+  await persistLibraryFiles(await store.listLibrary(), catalog);
+});
 
 const app = new Hono();
 app.use("*", cors());
@@ -234,6 +241,67 @@ app.get("/api/library", async (c) => {
   return c.json({ entries, counts, categories: NOBEL_CATEGORIES });
 });
 
+app.get("/api/library/conflicts", async (c) => {
+  const catalog = await store.getLibraryCatalog();
+  return c.json({ conflicts: catalog.conflicts });
+});
+
+app.post("/api/library/conflicts/:id/suggest", async (c) => {
+  const catalog = await store.getLibraryCatalog();
+  const body = await c.req.json<{ suggestion: string }>();
+  const conflict = catalog.suggestConflict(c.req.param("id"), body.suggestion);
+  await store.saveLibraryCatalog(catalog);
+  return c.json({ conflict });
+});
+
+app.post("/api/library/conflicts/:id/resolve", async (c) => {
+  const catalog = await store.getLibraryCatalog();
+  const body = await c.req.json<{
+    resolution: string;
+    resolvedBy?: string;
+    reason: string;
+    acceptProposal?: boolean;
+  }>();
+  const conflict = catalog.resolveConflict(c.req.param("id"), {
+    resolution: body.resolution,
+    resolvedBy: body.resolvedBy ?? "human",
+    reason: body.reason,
+    acceptProposal: body.acceptProposal,
+  });
+  await store.saveLibraryCatalog(catalog);
+  await persistLibraryFiles(await store.listLibrary(), catalog);
+  return c.json({ conflict });
+});
+
+app.get("/api/library/ledger", async (c) => {
+  const catalog = await store.getLibraryCatalog();
+  return c.json({ ledger: catalog.ledger, taskChanges: catalog.taskChanges });
+});
+
+app.post("/api/library/sync-markdown", async (c) => {
+  const results = await syncAllMarkdown(store, orchestrator);
+  await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
+  return c.json({ results });
+});
+
+app.get("/api/library/:id/history", async (c) => {
+  const catalog = await store.getLibraryCatalog();
+  const work = catalog.works.get(c.req.param("id"));
+  if (!work) return c.json({ error: "Library entry not found" }, 404);
+  return c.json({
+    work,
+    revisions: catalog.history(work.workId),
+    conflicts: catalog.conflicts.filter(
+      (item) => item.workA === work.workId || item.workB === work.workId,
+    ),
+  });
+});
+
+app.get("/api/issues/:id/library-manifest", async (c) => {
+  const catalog = await store.getLibraryCatalog();
+  return c.json({ changes: catalog.taskManifest(c.req.param("id")) });
+});
+
 app.get("/api/library/:id", async (c) => {
   const entry = await store.getLibraryEntry(c.req.param("id"));
   if (!entry) return c.json({ error: "Library entry not found" }, 404);
@@ -260,9 +328,14 @@ app.post("/api/library", async (c) => {
     sourceNode: body.sourceNode ?? "manual",
     createdAt: now,
     updatedAt: now,
+    authorityTier: body.authorityTier,
+    scope: body.scope,
+    speciality: body.speciality,
+    issuer: body.issuer,
+    claimKey: body.claimKey,
   };
   await store.saveLibraryEntry(entry);
-  await persistLibraryFiles(await store.listLibrary());
+  await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
   return c.json({ entry });
 });
 
@@ -278,13 +351,13 @@ app.put("/api/library/:id", async (c) => {
     updatedAt: new Date().toISOString(),
   };
   await store.saveLibraryEntry(entry);
-  await persistLibraryFiles(await store.listLibrary());
+  await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
   return c.json({ entry });
 });
 
 app.delete("/api/library/:id", async (c) => {
   await store.deleteLibraryEntry(c.req.param("id"));
-  await persistLibraryFiles(await store.listLibrary());
+  await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
   return c.json({ ok: true });
 });
 

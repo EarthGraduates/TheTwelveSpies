@@ -36,7 +36,7 @@ export async function seedIfEmpty(store: SqliteCouncilStore) {
     }
   }
   await store.refreshCanonicalLibrary("en");
-  await persistLibraryFiles(await store.listLibrary());
+  await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
 
   const orchestrator = new CouncilOrchestrator({
     store,
@@ -97,13 +97,13 @@ export async function seedIfEmpty(store: SqliteCouncilStore) {
     }
   }
 
-  await persistLibraryFiles(await store.listLibrary());
+  await persistLibraryFiles(await store.listLibrary(), await store.getLibraryCatalog());
   return store.listIssues();
 }
 
 if (import.meta.main) {
-  const { db } = openDatabase(DB_PATH);
-  const store = new SqliteCouncilStore(db);
+  const { db, sqlite } = openDatabase(DB_PATH);
+  const store = new SqliteCouncilStore(db, sqlite);
   const issues = await seedIfEmpty(store);
   console.log(`Prepared ${issues.length} sample issues`);
 }

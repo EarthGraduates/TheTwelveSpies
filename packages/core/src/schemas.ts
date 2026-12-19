@@ -90,7 +90,7 @@ export const majorityReportSchema = z.object({
           "peace",
           "economics",
         ]),
-        action: z.enum(["created", "updated"]),
+        action: z.enum(["created", "updated", "proposed"]),
       }),
     )
     .optional(),
@@ -142,6 +142,7 @@ export const resolutionSchema = z.object({
     }),
   ),
   quantitativeNotes: z.string(),
+  citedLibraryIds: z.array(z.string()).optional(),
 });
 
 export const deliveryEvidenceSchema = z.object({

@@ -10,8 +10,8 @@ import { SqliteCouncilStore } from "../src/sqlite-store";
 describe("SQLite 资料库存储", () => {
   test("六大分类可写入 SQLite 并列出", async () => {
     const dir = mkdtempSync(join(tmpdir(), "tts-sqlite-"));
-    const { db } = openDatabase(join(dir, "council.sqlite"));
-    const store = new SqliteCouncilStore(db);
+    const { db, sqlite } = openDatabase(join(dir, "council.sqlite"));
+    const store = new SqliteCouncilStore(db, sqlite);
     for (const entry of seedLibraryEntries()) {
       await store.saveLibraryEntry(entry);
     }

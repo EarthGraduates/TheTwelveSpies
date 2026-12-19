@@ -67,7 +67,8 @@ describe("诺贝尔奖资料库", () => {
     }
 
     await store.deleteLibraryEntry("crud-peace");
-    expect(await store.getLibraryEntry("crud-peace")).toBeNull();
+    expect((await store.getLibraryEntry("crud-peace"))?.status).toBe("retracted");
+    expect((await store.listLibrary()).some((item) => item.id === "crud-peace")).toBe(false);
   });
 
   test("结算议题会被分类到经济学，并能按关键词命中预置条目", () => {

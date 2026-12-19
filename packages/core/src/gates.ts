@@ -4,6 +4,7 @@ import type {
   GateResult,
   InquiryReport,
   IssueCard,
+  LibraryEntry,
   MajorityReport,
   Resolution,
   SourceRef,
@@ -243,6 +244,7 @@ export function evaluateTenthManGate(
 export function evaluateResolutionGate(
   resolution: Resolution | null | undefined,
   locale: Locale | string = "en",
+  library: LibraryEntry[] = [],
 ): GateResult {
   const lang = normalizeLocale(locale);
   if (!resolution) {
@@ -269,6 +271,38 @@ export function evaluateResolutionGate(
   }
   if ((resolution.assignees ?? []).length === 0) {
     reasons.push(t(lang, "Missing assignees", "缺少交办对象"));
+  }
+  const blob = [
+    resolution.conclusion,
+    ...(resolution.doList ?? []),
+    ...(resolution.dontList ?? []),
+    resolution.quantitativeNotes,
+    ...(resolution.citedLibraryIds ?? []),
+  ].join("\n");
+  for (const entry of library) {
+    const cited =
+      (resolution.citedLibraryIds ?? []).includes(entry.id) ||
+      blob.includes(entry.id) ||
+      (entry.title.length >= 12 && blob.includes(entry.title));
+    if (!cited) continue;
+    if (entry.flag === "negative" || (entry.status && entry.status !== "active")) {
+      reasons.push(
+        t(
+          lang,
+          `Resolution cites red-flagged library work ${entry.id}`,
+          `决议引用了红旗资料 ${entry.id}`,
+        ),
+      );
+    }
+    if (entry.flag === "disputed") {
+      reasons.push(
+        t(
+          lang,
+          `Resolution cites unresolved yellow-flag library work ${entry.id}`,
+          `决议引用了未解决黄旗资料 ${entry.id}`,
+        ),
+      );
+    }
   }
   return reasons.length ? fail("resolution", reasons) : pass("resolution");
 }

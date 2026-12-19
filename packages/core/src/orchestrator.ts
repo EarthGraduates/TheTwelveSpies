@@ -319,17 +319,42 @@ export class CouncilOrchestrator {
     let librarySaved: MajorityReport["librarySaved"] = [];
 
     if (acl.libraryPermission === "write" && acl.libraryCategories.includes(category)) {
-      const existing = await this.options.store.listLibrary();
+      const catalog = await this.options.store.getLibraryCatalog();
+      const beforeIds = new Set(catalog.works.keys());
       const ingested = ingestResearchEntries({
-        existing,
+        existing: catalog.listCurrent({ includeRetracted: true }),
         report,
         category,
         issueId,
       });
-      for (const entry of ingested.entries) {
-        await this.options.store.saveLibraryEntry(entry);
+      librarySaved = [];
+      for (const saved of ingested.saved) {
+        const candidate = ingested.entries.find((item) => item.id === saved.id);
+        if (!candidate) continue;
+        const result = catalog.write({
+          workId: beforeIds.has(candidate.id) ? candidate.id : candidate.id,
+          title: candidate.title,
+          category: candidate.category,
+          tags: candidate.tags,
+          summary: candidate.summary,
+          body: candidate.body,
+          sourceLevel: candidate.sourceLevel,
+          sourceUrl: candidate.sourceUrl,
+          actorType: "agent",
+          actorId: "research",
+          issueId,
+          nodeId: "research",
+          runId: issueId,
+          reason: "research write-back",
+        });
+        librarySaved.push({
+          id: result.work.workId,
+          title: result.revision.title,
+          category: result.work.category,
+          action: result.proposed ? "proposed" : result.created ? "created" : "updated",
+        });
       }
-      librarySaved = ingested.saved;
+      await this.options.store.saveLibraryCatalog(catalog);
       if (this.options.persistLibrary) {
         await this.options.persistLibrary(await this.options.store.listLibrary());
       }
@@ -402,7 +427,11 @@ export class CouncilOrchestrator {
         locale,
       );
       if (tenth.verdict !== "pass") return tenth;
-      return evaluateResolutionGate(get("resolution") as Resolution | undefined, locale);
+      return evaluateResolutionGate(
+        get("resolution") as Resolution | undefined,
+        locale,
+        await this.options.store.listLibrary(),
+      );
     }
     return evaluateInquiryGate(
       get("inquiry_report") as InquiryReport | undefined,

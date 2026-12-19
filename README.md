@@ -34,6 +34,14 @@ The library is partitioned by the six Nobel categories: `physics`, `chemistry`, 
 - Each role ACL can set library permission (`none` / `read` / `write`) and the allowed Nobel categories
 - The **Library** view supports category navigation, search, and manual create/edit
 - Files are exported to `data/library/<category>/` as Markdown and JSON
+- Each work has an immutable revision history. Deletes are retractions; history is never physically removed
+- Authority tiers `T0–T4`, scope, and general/special marks sit beside Nobel category and L1–L4 source grade
+- Conflicts raise signal flags: red for retracted/superseded/overridden, yellow for unresolved disputes, orange when a depended-on work is invalid, blue for pending proposals
+- Agent research write-back cannot overwrite a human revision; it opens a pending proposal instead
+- The Tenth Man may suggest a conflict ruling; a human makes the final confirmation
+- The resolution gate blocks citations of red-flagged or unresolved yellow-flagged library works
+- Local Markdown under `data/library/<category>/<workId>/current.md` can be edited and synced back as a new human revision (`markdown_sync`)
+- **Auto-trigger Council workflow on Markdown edit** is off by default. When off, sync only writes a revision. When on, sync creates a revision and starts a full five-node council run
 
 ## Quick start
 

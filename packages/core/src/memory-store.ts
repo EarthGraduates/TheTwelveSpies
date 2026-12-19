@@ -1,5 +1,6 @@
 import { DEFAULT_ROLE_ACLS, normalizeAcl } from "./acl";
 import { seedLibraryEntries } from "./library";
+import { LibraryCatalog, type GovernanceSnapshot } from "./library-governance";
 import { defaultProviderSettings, defaultRoleModels } from "./model-router";
 import { createInitialSnapshot, type WorkflowSnapshot } from "./state-machine";
 import type {
@@ -75,6 +76,8 @@ export interface CouncilStore {
   getLibraryEntry(id: string): Promise<LibraryEntry | null>;
   saveLibraryEntry(entry: LibraryEntry): Promise<void>;
   deleteLibraryEntry(id: string): Promise<void>;
+  getLibraryCatalog(): Promise<LibraryCatalog>;
+  saveLibraryCatalog(catalog: LibraryCatalog): Promise<void>;
 }
 
 export class MemoryCouncilStore implements CouncilStore {
@@ -85,7 +88,7 @@ export class MemoryCouncilStore implements CouncilStore {
   roleModels = defaultRoleModels();
   roleAcls = Object.values(DEFAULT_ROLE_ACLS);
   settings = defaultProviderSettings();
-  library = new Map<string, LibraryEntry>();
+  catalog = new LibraryCatalog();
 
   async listIssues() {
     return [...this.issues.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -133,34 +136,52 @@ export class MemoryCouncilStore implements CouncilStore {
     this.roleAcls = acls.map((item) => normalizeAcl(item));
   }
   async listLibrary(filter?: { category?: NobelCategory; q?: string }) {
-    let entries = [...this.library.values()];
-    if (filter?.category) {
-      entries = entries.filter((item) => item.category === filter.category);
-    }
-    if (filter?.q) {
-      const q = filter.q.toLowerCase();
-      entries = entries.filter((item) =>
-        `${item.title} ${item.summary} ${item.body} ${item.tags.join(" ")}`
-          .toLowerCase()
-          .includes(q),
-      );
-    }
-    return entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return this.catalog.listCurrent(filter);
   }
   async getLibraryEntry(id: string) {
-    return this.library.get(id) ?? null;
+    return this.catalog.listCurrent({ includeRetracted: true }).find((item) => item.id === id) ?? null;
   }
   async saveLibraryEntry(entry: LibraryEntry) {
-    this.library.set(entry.id, entry);
+    const existing = this.catalog.works.get(entry.id);
+    this.catalog.write({
+      workId: entry.id,
+      title: entry.title,
+      category: entry.category,
+      tags: entry.tags,
+      summary: entry.summary,
+      body: entry.body,
+      sourceLevel: entry.sourceLevel,
+      sourceUrl: entry.sourceUrl,
+      authorityTier: entry.authorityTier,
+      scope: entry.scope,
+      speciality: entry.speciality,
+      issuer: entry.issuer,
+      claimKey: entry.claimKey,
+      actorType: entry.sourceNode === "research" ? "agent" : "human",
+      actorId: entry.sourceNode ?? "human",
+      issueId: entry.sourceIssueId,
+      nodeId: entry.sourceNode,
+      reason: existing ? "library update" : "library create",
+    });
   }
   async deleteLibraryEntry(id: string) {
-    this.library.delete(id);
+    this.catalog.retract(id, {
+      actorType: "human",
+      actorId: "human",
+      reason: "retract",
+    });
   }
   async seedLibraryIfEmpty(locale: Locale = DEFAULT_LOCALE) {
-    if (this.library.size > 0) return;
+    if (this.catalog.works.size > 0) return;
     for (const entry of seedLibraryEntries(undefined, locale)) {
-      this.library.set(entry.id, entry);
+      await this.saveLibraryEntry({ ...entry, sourceNode: "manual" });
     }
+  }
+  async getLibraryCatalog() {
+    return this.catalog;
+  }
+  async saveLibraryCatalog(catalog: LibraryCatalog) {
+    this.catalog = catalog;
   }
   async getProviderSettings() {
     return this.settings;
