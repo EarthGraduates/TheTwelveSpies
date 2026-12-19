@@ -1,0 +1,18 @@
+{
+  "name": "the-twelve-spies",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "dev:server": "bun run --filter @tts/server dev",
+    "dev:web": "bun run --filter @tts/web dev",
+    "build": "bun run --filter @tts/web build",
+    "test": "bun test",
+    "start": "bun run --filter @tts/server start",
+    "seed": "bun run --filter @tts/server seed"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}
