@@ -33,6 +33,42 @@ export type ToolId = (typeof TOOL_IDS)[number];
 
 export type SourceLevel = "L1" | "L2" | "L3" | "L4";
 
+export const NOBEL_CATEGORIES = [
+  "physics",
+  "chemistry",
+  "physiology_medicine",
+  "literature",
+  "peace",
+  "economics",
+] as const;
+
+export type NobelCategory = (typeof NOBEL_CATEGORIES)[number];
+
+export type LibraryPermission = "none" | "read" | "write";
+
+export type LibraryVerificationStatus =
+  | "verified"
+  | "cross_checked"
+  | "pending";
+
+export const NOBEL_CATEGORY_LABELS: Record<NobelCategory, string> = {
+  physics: "Physics",
+  chemistry: "Chemistry",
+  physiology_medicine: "Physiology or Medicine",
+  literature: "Literature",
+  peace: "Peace",
+  economics: "Economics",
+};
+
+export const NOBEL_CATEGORY_LABELS_ZH: Record<NobelCategory, string> = {
+  physics: "物理学",
+  chemistry: "化学",
+  physiology_medicine: "生理学或医学",
+  literature: "文学",
+  peace: "和平",
+  economics: "经济学",
+};
+
 export type ProviderKind =
   | "demo"
   | "openai"
@@ -114,6 +150,21 @@ export interface KeyConclusion {
   pendingVerification: boolean;
 }
 
+export interface LibraryHitRef {
+  id: string;
+  title: string;
+  category: NobelCategory;
+  sourceLevel: SourceLevel;
+  sourceUrl?: string;
+}
+
+export interface LibrarySavedRef {
+  id: string;
+  title: string;
+  category: NobelCategory;
+  action: "created" | "updated";
+}
+
 export interface MajorityReport {
   summary: string;
   keyFacts: KeyFact[];
@@ -123,6 +174,29 @@ export interface MajorityReport {
   majorityOpinion: string;
   acceptedItems: string[];
   vetoItems: string[];
+  libraryHits?: LibraryHitRef[];
+  librarySaved?: LibrarySavedRef[];
+}
+
+export interface LibraryEntry {
+  id: string;
+  title: string;
+  category: NobelCategory;
+  tags: string[];
+  summary: string;
+  body: string;
+  sourceLevel: SourceLevel;
+  sourceUrl?: string;
+  verificationStatus: LibraryVerificationStatus;
+  sourceIssueId?: string;
+  sourceNode?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LibraryAccess {
+  permission: LibraryPermission;
+  categories: NobelCategory[];
 }
 
 export interface TenthManChallenge {
@@ -203,6 +277,8 @@ export interface RoleAcl {
   role: RoleId;
   readableArtifacts: ArtifactKind[];
   allowedTools: ToolId[];
+  libraryPermission: LibraryPermission;
+  libraryCategories: NobelCategory[];
 }
 
 export interface RoleModelConfig {
@@ -223,6 +299,7 @@ export interface ProviderSettings {
   compatibleApiKey?: string;
   compatibleBaseUrl?: string;
   defaultProvider: ProviderKind;
+  locale?: "en" | "zh-CN";
 }
 
 export interface TokenUsage {
@@ -251,6 +328,22 @@ export interface SearchProvider {
 }
 
 export const ROLE_LABELS: Record<RoleId, string> = {
+  proposal: "Proposal Officer",
+  research: "Research Officer",
+  tenth_man: "Tenth Man",
+  prototype: "Prototype Officer",
+  inquiry: "Inquiry Officer",
+};
+
+export const ROLE_SUBTITLES: Record<RoleId, string> = {
+  proposal: "Overall design · issue card",
+  research: "Evidence · L1–L4 sources",
+  tenth_man: "Independent reverse verification",
+  prototype: "Qualitative to quantitative · resolution",
+  inquiry: "Negative feedback · close",
+};
+
+export const ROLE_LABELS_ZH: Record<RoleId, string> = {
   proposal: "提案官",
   research: "调研官",
   tenth_man: "第十人",
@@ -258,7 +351,7 @@ export const ROLE_LABELS: Record<RoleId, string> = {
   inquiry: "议会问询官",
 };
 
-export const ROLE_SUBTITLES: Record<RoleId, string> = {
+export const ROLE_SUBTITLES_ZH: Record<RoleId, string> = {
   proposal: "总体设计 · 议题卡",
   research: "取证 · L1–L4 信源",
   tenth_man: "独立反向验证",
@@ -275,6 +368,14 @@ export const GATE_BY_ROLE: Record<RoleId, GateId> = {
 };
 
 export const GATE_LABELS: Record<GateId, string> = {
+  initiation: "Initiation gate",
+  evidence: "Evidence gate",
+  tenth_man: "Tenth Man gate",
+  resolution: "Resolution gate",
+  inquiry: "Inquiry gate",
+};
+
+export const GATE_LABELS_ZH: Record<GateId, string> = {
   initiation: "立项门",
   evidence: "证据门",
   tenth_man: "第十人门",

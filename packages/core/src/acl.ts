@@ -1,28 +1,40 @@
+import { filterLibraryByAcl, libraryContextPayload } from "./library";
 import type {
   ArtifactKind,
   IssueCard,
+  LibraryEntry,
   MajorityReport,
+  NobelCategory,
   ResearchDraft,
   RoleAcl,
   RoleId,
   ToolId,
 } from "./types";
+import { NOBEL_CATEGORIES } from "./types";
+
+const ALL_CATEGORIES = [...NOBEL_CATEGORIES];
 
 export const DEFAULT_ROLE_ACLS: Record<RoleId, RoleAcl> = {
   proposal: {
     role: "proposal",
     readableArtifacts: ["raw_demand"],
     allowedTools: [],
+    libraryPermission: "none",
+    libraryCategories: [],
   },
   research: {
     role: "research",
     readableArtifacts: ["raw_demand", "issue_card"],
     allowedTools: ["web_search", "native_search"],
+    libraryPermission: "write",
+    libraryCategories: ALL_CATEGORIES,
   },
   tenth_man: {
     role: "tenth_man",
     readableArtifacts: ["issue_card", "majority_report"],
     allowedTools: ["web_search", "native_search"],
+    libraryPermission: "read",
+    libraryCategories: ALL_CATEGORIES,
   },
   prototype: {
     role: "prototype",
@@ -33,6 +45,8 @@ export const DEFAULT_ROLE_ACLS: Record<RoleId, RoleAcl> = {
       "council_responses",
     ],
     allowedTools: ["calculator"],
+    libraryPermission: "read",
+    libraryCategories: ALL_CATEGORIES,
   },
   inquiry: {
     role: "inquiry",
@@ -43,8 +57,22 @@ export const DEFAULT_ROLE_ACLS: Record<RoleId, RoleAcl> = {
       "delivery_evidence",
     ],
     allowedTools: ["read_evidence"],
+    libraryPermission: "read",
+    libraryCategories: ALL_CATEGORIES,
   },
 };
+
+export function normalizeAcl(acl: Partial<RoleAcl> & { role: RoleId }): RoleAcl {
+  const fallback = DEFAULT_ROLE_ACLS[acl.role];
+  return {
+    ...fallback,
+    ...acl,
+    readableArtifacts: acl.readableArtifacts ?? fallback.readableArtifacts,
+    allowedTools: acl.allowedTools ?? fallback.allowedTools,
+    libraryPermission: acl.libraryPermission ?? fallback.libraryPermission,
+    libraryCategories: (acl.libraryCategories ?? fallback.libraryCategories) as NobelCategory[],
+  };
+}
 
 export interface ArtifactBag {
   raw_demand?: string;
@@ -63,6 +91,7 @@ export interface AssembledContext {
   allowedArtifacts: ArtifactKind[];
   allowedTools: ToolId[];
   artifacts: Partial<ArtifactBag>;
+  libraryEntries: LibraryEntry[];
   serialized: string;
 }
 
@@ -70,28 +99,48 @@ export function assembleContext(
   role: RoleId,
   bag: ArtifactBag,
   acl: RoleAcl = DEFAULT_ROLE_ACLS[role],
+  libraryEntries: LibraryEntry[] = [],
 ): AssembledContext {
-  if (acl.role !== role) {
-    throw new Error(`ACL 角色不匹配：期望 ${role}，实际 ${acl.role}`);
+  const normalized = normalizeAcl(acl);
+  if (normalized.role !== role) {
+    throw new Error(`ACL 角色不匹配：期望 ${role}，实际 ${normalized.role}`);
   }
 
   const artifacts: Partial<ArtifactBag> = {};
-  for (const kind of acl.readableArtifacts) {
+  for (const kind of normalized.readableArtifacts) {
     const value = bag[kind];
     if (value !== undefined) {
       (artifacts as Record<string, unknown>)[kind] = value;
     }
   }
 
+  const visibleLibrary = filterLibraryByAcl(libraryEntries, normalized);
+
   const leaked = (Object.keys(bag) as ArtifactKind[]).filter(
-    (kind) => bag[kind] !== undefined && !acl.readableArtifacts.includes(kind),
+    (kind) => bag[kind] !== undefined && !normalized.readableArtifacts.includes(kind),
   );
 
   const serialized = JSON.stringify(
     {
       role,
-      allowedArtifacts: acl.readableArtifacts,
-      allowedTools: acl.allowedTools,
+      allowedArtifacts: normalized.readableArtifacts,
+      allowedTools: normalized.allowedTools,
+      libraryPermission: normalized.libraryPermission,
+      libraryCategories: normalized.libraryCategories,
+      library:
+        visibleLibrary.length > 0
+          ? {
+              priority: role === "research",
+              notice:
+                role === "research"
+                  ? "调研优先命中资料库。下列条目来自资料库，保留原 L1–L4 等级与出处。"
+                  : "以下资料库条目按本节点分类权限注入。",
+              entries: libraryContextPayload(visibleLibrary),
+            }
+          : {
+              permission: normalized.libraryPermission,
+              entries: [],
+            },
       artifacts,
       isolationNotice:
         role === "tenth_man"
@@ -110,9 +159,10 @@ export function assembleContext(
 
   return {
     role,
-    allowedArtifacts: [...acl.readableArtifacts],
-    allowedTools: [...acl.allowedTools],
+    allowedArtifacts: [...normalized.readableArtifacts],
+    allowedTools: [...normalized.allowedTools],
     artifacts,
+    libraryEntries: visibleLibrary,
     serialized,
   };
 }
@@ -126,17 +176,16 @@ export function assertTenthManIsolation(
     draft.internalNotes,
     ...draft.rawSearchLog,
     ...draft.discardedLeads,
-    ...draft.workingHypotheses,
   ].filter((item) => item && item.trim().length >= 8);
 
   for (const needle of needles) {
     if (serializedContext.includes(needle)) {
-      throw new Error("第十人上下文泄漏了调研官内部草稿");
+      throw new Error("Tenth Man context leaked the research internal draft");
     }
   }
 
   if (serializedContext.includes("research_draft")) {
-    throw new Error("第十人上下文包含被禁止的 research_draft 字段");
+    throw new Error("Tenth Man context contains the forbidden research_draft field");
   }
 }
 

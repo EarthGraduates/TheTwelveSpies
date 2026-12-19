@@ -17,30 +17,35 @@ import {
   type Artifact,
   type Issue,
   type IssueDetail,
+  type LibraryEntry,
+  type NobelCategory,
   type RoleAcl,
   type RoleId,
   type RoleModel,
 } from "./api";
+import {
+  persistLocale,
+  readStoredLocale,
+  translate,
+  type Locale,
+} from "./i18n";
 
-const ROLES: Array<{ id: RoleId; title: string; subtitle: string }> = [
-  { id: "proposal", title: "提案官", subtitle: "总体设计 · 议题卡" },
-  { id: "research", title: "调研官", subtitle: "取证 · L1–L4" },
-  { id: "tenth_man", title: "第十人", subtitle: "独立反向验证" },
-  { id: "prototype", title: "推演验证官", subtitle: "定性到定量" },
-  { id: "inquiry", title: "议会问询官", subtitle: "负反馈闭环" },
+const NOBEL_IDS: NobelCategory[] = [
+  "physics",
+  "chemistry",
+  "physiology_medicine",
+  "literature",
+  "peace",
+  "economics",
 ];
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: "待推进",
-  running: "运行中",
-  blocked: "门禁拦截",
-  awaiting_council: "待议会回应",
-  awaiting_delivery: "待交付证据",
-  closed: "已结案",
-  idle: "未开始",
-  passed: "已通过",
-  rejected: "已驳回",
-};
+const ROLE_IDS: RoleId[] = [
+  "proposal",
+  "research",
+  "tenth_man",
+  "prototype",
+  "inquiry",
+];
 
 function statusColor(status: string) {
   if (status === "passed" || status === "closed") return "text-[var(--pass)]";
@@ -50,7 +55,9 @@ function statusColor(status: string) {
 }
 
 export default function App() {
-  const [page, setPage] = useState<"council" | "config">("council");
+  const [locale, setLocale] = useState<Locale>(readStoredLocale);
+  const t = (key: string) => translate(locale, key);
+  const [page, setPage] = useState<"council" | "library" | "config">("council");
   const [issues, setIssues] = useState<Issue[]>([]);
   const [ledger, setLedger] = useState({
     inputTokens: 0,
@@ -99,7 +106,12 @@ export default function App() {
   }, [activeId, refreshDetail, refreshList]);
 
   const nodes: Node[] = useMemo(() => {
-    return ROLES.map((role, index) => {
+    return ROLE_IDS.map((roleId, index) => {
+      const role = {
+        id: roleId,
+        title: t(roleId),
+        subtitle: t(`${roleId}Sub`),
+      };
       const status = detail?.issue.nodeStatuses[role.id] ?? "idle";
       const current = detail?.issue.currentNode === role.id;
       return {
@@ -116,7 +128,7 @@ export default function App() {
         },
       };
     });
-  }, [detail]);
+  }, [detail, locale]);
 
   const edges: Edge[] = useMemo(
     () => [
@@ -136,7 +148,7 @@ export default function App() {
         id: "reject-research",
         source: "research",
         target: "proposal",
-        label: "驳回",
+        label: t("rejectEdge"),
         type: "smoothstep",
         style: { stroke: "#d36b5a", strokeDasharray: "4 4" },
       },
@@ -144,12 +156,12 @@ export default function App() {
         id: "reject-tenth",
         source: "tenth_man",
         target: "research",
-        label: "驳回",
+        label: t("rejectEdge"),
         type: "smoothstep",
         style: { stroke: "#d36b5a", strokeDasharray: "4 4" },
       },
     ],
-    [],
+    [locale],
   );
 
   async function withBusy(fn: () => Promise<void>) {
@@ -170,27 +182,57 @@ export default function App() {
     <div className="flex h-full flex-col">
       <header className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3">
         <div>
-          <div className="serif text-xl tracking-wide">TheTwelveSpies 议会工作台</div>
-          <div className="text-xs text-[var(--muted)]">
-            十人团反向验证 · 总体设计部 · 从定性到定量
-          </div>
+          <div className="serif text-xl tracking-wide">{t("appTitle")}</div>
+          <div className="text-xs text-[var(--muted)]">{t("appSubtitle")}</div>
         </div>
         <div className="flex items-center gap-4 text-sm">
           <div>
-            Token {ledger.inputTokens + ledger.outputTokens} ｜ 预估 $
+            {t("tokens")} {ledger.inputTokens + ledger.outputTokens} | {t("estimated")} $
             {ledger.estimatedCostUsd.toFixed(4)}
+          </div>
+          <div className="flex overflow-hidden rounded border border-[var(--line)]">
+            <button
+              className={`px-2 py-1 ${locale === "en" ? "bg-[var(--brass)] text-[var(--ink)]" : ""}`}
+              onClick={() => {
+                setLocale("en");
+                persistLocale("en");
+                document.documentElement.lang = "en";
+                document.title = "TheTwelveSpies · Council Workbench";
+                void api.saveConfig({ settings: { locale: "en" } });
+              }}
+            >
+              EN
+            </button>
+            <button
+              className={`px-2 py-1 ${locale === "zh-CN" ? "bg-[var(--brass)] text-[var(--ink)]" : ""}`}
+              onClick={() => {
+                setLocale("zh-CN");
+                persistLocale("zh-CN");
+                document.documentElement.lang = "zh-CN";
+                document.title = "TheTwelveSpies · 议会工作台";
+                void api.saveConfig({ settings: { locale: "zh-CN" } });
+              }}
+            >
+              中文
+            </button>
           </div>
           <button
             className={`rounded px-3 py-1 ${page === "council" ? "bg-[var(--brass)] text-[var(--ink)]" : "border border-[var(--line)]"}`}
             onClick={() => setPage("council")}
           >
-            议题流转
+            {t("navCouncil")}
+          </button>
+          <button
+            className={`rounded px-3 py-1 ${page === "library" ? "bg-[var(--brass)] text-[var(--ink)]" : "border border-[var(--line)]"}`}
+            onClick={() => setPage("library")}
+          >
+            {t("navLibrary")}
           </button>
           <button
             className={`rounded px-3 py-1 ${page === "config" ? "bg-[var(--brass)] text-[var(--ink)]" : "border border-[var(--line)]"}`}
             onClick={() => setPage("config")}
           >
-            模型与角色配置
+            {t("navConfig")}
           </button>
         </div>
       </header>
@@ -200,7 +242,9 @@ export default function App() {
       ) : null}
 
       {page === "config" ? (
-        <ConfigPage />
+        <ConfigPage locale={locale} />
+      ) : page === "library" ? (
+        <LibraryPage locale={locale} />
       ) : (
         <div className="flex min-h-0 flex-1">
           <aside className="w-72 shrink-0 overflow-auto border-r border-[var(--line)] p-4">
@@ -208,19 +252,19 @@ export default function App() {
               className="mb-3 w-full rounded bg-[var(--brass)] px-3 py-2 text-sm text-[var(--ink)]"
               onClick={() => setCreating(true)}
             >
-              新建议题
+              {t("newIssue")}
             </button>
             {creating ? (
               <div className="mb-4 space-y-2 rounded border border-[var(--line)] p-3">
                 <input
                   className="w-full rounded bg-[var(--panel-2)] px-2 py-1 text-sm"
-                  placeholder="议题标题"
+                  placeholder={t("issueTitle")}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
                 <textarea
                   className="h-24 w-full rounded bg-[var(--panel-2)] px-2 py-1 text-sm"
-                  placeholder="原始需求"
+                  placeholder={t("rawDemand")}
                   value={demand}
                   onChange={(e) => setDemand(e.target.value)}
                 />
@@ -228,7 +272,7 @@ export default function App() {
                   className="w-full rounded border border-[var(--brass)] px-2 py-1 text-sm"
                   onClick={() =>
                     withBusy(async () => {
-                      const created = await api.createIssue(title, demand);
+                      const created = await api.createIssue(title, demand, "none", locale);
                       setActiveId(created.issue.id);
                       setCreating(false);
                       setTitle("");
@@ -236,7 +280,7 @@ export default function App() {
                     })
                   }
                 >
-                  立案
+                  {t("fileIssue")}
                 </button>
               </div>
             ) : null}
@@ -256,7 +300,7 @@ export default function App() {
                 >
                   <div className="text-sm">{issue.title}</div>
                   <div className={`mt-1 text-xs ${statusColor(issue.status)}`}>
-                    {STATUS_LABEL[issue.status] ?? issue.status}
+                    {t(issue.status) ?? issue.status}
                   </div>
                 </button>
               ))}
@@ -270,7 +314,7 @@ export default function App() {
                   <div>
                     <span className="serif">{detail.issue.title}</span>
                     <span className={`ml-3 ${statusColor(detail.issue.status)}`}>
-                      {STATUS_LABEL[detail.issue.status]}
+                      {t(detail.issue.status)}
                     </span>
                   </div>
                   <div className="flex gap-2">
@@ -279,14 +323,14 @@ export default function App() {
                       className="rounded border border-[var(--line)] px-3 py-1"
                       onClick={() => withBusy(async () => api.runCurrent(detail.issue.id).then(() => undefined))}
                     >
-                      推进当前节点
+                      {t("runCurrent")}
                     </button>
                     <button
                       disabled={busy}
                       className="rounded bg-[var(--brass)] px-3 py-1 text-[var(--ink)]"
                       onClick={() => withBusy(async () => api.autoRun(detail.issue.id).then(() => undefined))}
                     >
-                      一键跑通
+                      {t("autoRun")}
                     </button>
                   </div>
                 </div>
@@ -301,12 +345,13 @@ export default function App() {
                 </div>
               </>
             ) : (
-              <div className="p-8 text-[var(--muted)]">正在载入示例议题…</div>
+              <div className="p-8 text-[var(--muted)]">{t("loading")}</div>
             )}
           </main>
 
           {selected && detail ? (
             <NodeDrawer
+              locale={locale}
               role={selected}
               detail={detail}
               busy={busy}
@@ -338,6 +383,7 @@ export default function App() {
 }
 
 function NodeDrawer({
+  locale,
   role,
   detail,
   busy,
@@ -347,6 +393,7 @@ function NodeDrawer({
   onCouncil,
   onDelivery,
 }: {
+  locale: Locale;
   role: RoleId;
   detail: IssueDetail;
   busy: boolean;
@@ -356,14 +403,32 @@ function NodeDrawer({
   onCouncil: (responses: unknown) => void;
   onDelivery: (evidence: unknown) => void;
 }) {
-  const meta = ROLES.find((item) => item.id === role)!;
+  const t = (key: string) => translate(locale, key);
+  const meta = { title: t(role), subtitle: t(`${role}Sub`) };
   const acl = detail.acls.find((item) => item.role === role);
   const model = detail.models.find((item) => item.role === role);
   const gates = detail.gates.filter((item) => item.node === role);
   const ledger = detail.ledger.filter((item) => item.node === role);
   const artifacts = artifactsForRole(role, detail.artifacts);
   const majority = detail.artifacts.find((item) => item.kind === "majority_report")
-    ?.payload as { sources?: Array<{ id: string; level: string; title: string; publisher: string }> } | undefined;
+    ?.payload as
+    | {
+        sources?: Array<{ id: string; level: string; title: string; publisher: string }>;
+        libraryHits?: Array<{
+          id: string;
+          title: string;
+          category: string;
+          sourceLevel: string;
+          sourceUrl?: string;
+        }>;
+        librarySaved?: Array<{
+          id: string;
+          title: string;
+          category: string;
+          action: string;
+        }>;
+      }
+    | undefined;
   const tenth = detail.artifacts.find((item) => item.kind === "tenth_man_report")?.payload as
     | {
         challengesToConsensus: Array<{ id: string; argument: string }>;
@@ -390,31 +455,34 @@ function NodeDrawer({
           <div className="text-xs text-[var(--muted)]">{meta.subtitle}</div>
         </div>
         <button onClick={onClose} className="text-sm text-[var(--muted)]">
-          关闭
+          {t("close")}
         </button>
       </div>
 
       <section className="mb-4">
-        <h3 className="mb-2 text-sm text-[var(--brass)]">资料白名单 Context ACL</h3>
+        <h3 className="mb-2 text-sm text-[var(--brass)]">{t("acl")}</h3>
         <div className="text-xs leading-6 text-[var(--muted)]">
-          可读：{(acl?.readableArtifacts ?? []).join("、") || "无"}
+          {t("readable")}: {(acl?.readableArtifacts ?? []).join(", ") || t("none")}
           <br />
-          工具：{(acl?.allowedTools ?? []).join("、") || "无"}
+          {t("tools")}: {(acl?.allowedTools ?? []).join(", ") || t("none")}
+          <br />
+          {t("libraryAcl")}: {acl?.libraryPermission ?? "none"} |{" "}
+          {(acl?.libraryCategories ?? []).map((item) => t(item)).join(", ") || t("noCategory")}
         </div>
       </section>
 
       <section className="mb-4">
-        <h3 className="mb-2 text-sm text-[var(--brass)]">模型与供应商</h3>
+        <h3 className="mb-2 text-sm text-[var(--brass)]">{t("modelProvider")}</h3>
         <div className="text-xs text-[var(--muted)]">
           {model?.provider} / {model?.model}
-          {model?.enableNativeSearch ? " ｜ 原生联网搜索" : ""}
+          {model?.enableNativeSearch ? ` | ${t("nativeSearch")}` : ""}
         </div>
       </section>
 
       <section className="mb-4">
-        <h3 className="mb-2 text-sm text-[var(--brass)]">输入输出产物</h3>
+        <h3 className="mb-2 text-sm text-[var(--brass)]">{t("artifacts")}</h3>
         {artifacts.length === 0 ? (
-          <div className="text-xs text-[var(--muted)]">尚无产物</div>
+          <div className="text-xs text-[var(--muted)]">{t("noArtifacts")}</div>
         ) : (
           artifacts.map((artifact) => (
             <details key={artifact.kind} className="mb-2 rounded border border-[var(--line)] p-2">
@@ -427,9 +495,40 @@ function NodeDrawer({
         )}
       </section>
 
+      {role === "research" ? (
+        <section className="mb-4">
+          <h3 className="mb-2 text-sm text-[var(--brass)]">{t("libraryHits")}</h3>
+          {(majority?.libraryHits ?? []).length === 0 ? (
+            <div className="text-xs text-[var(--muted)]">{t("noHits")}</div>
+          ) : (
+            <ul className="space-y-1 text-xs">
+              {majority?.libraryHits?.map((item) => (
+                <li key={item.id}>
+                  {item.title} ｜ {t(item.category)} ｜{" "}
+                  {item.sourceLevel}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3 className="mb-2 mt-3 text-sm text-[var(--brass)]">{t("librarySaved")}</h3>
+          {(majority?.librarySaved ?? []).length === 0 ? (
+            <div className="text-xs text-[var(--muted)]">{t("noSaved")}</div>
+          ) : (
+            <ul className="space-y-1 text-xs">
+              {majority?.librarySaved?.map((item) => (
+                <li key={`${item.id}-${item.action}`}>
+                  {item.action === "created" ? t("created") : t("updated")} {item.title} ｜{" "}
+                  {t(item.category)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
       {role === "research" && majority?.sources ? (
         <section className="mb-4">
-          <h3 className="mb-2 text-sm text-[var(--brass)]">L1–L4 信源明细</h3>
+          <h3 className="mb-2 text-sm text-[var(--brass)]">{t("sources")}</h3>
           <ul className="space-y-1 text-xs">
             {majority.sources.map((source) => (
               <li key={source.id}>
@@ -442,9 +541,9 @@ function NodeDrawer({
       ) : null}
 
       <section className="mb-4">
-        <h3 className="mb-2 text-sm text-[var(--brass)]">门禁校验日志</h3>
+        <h3 className="mb-2 text-sm text-[var(--brass)]">{t("gates")}</h3>
         {gates.length === 0 ? (
-          <div className="text-xs text-[var(--muted)]">尚无门禁记录</div>
+          <div className="text-xs text-[var(--muted)]">{t("noGates")}</div>
         ) : (
           gates.map((gate) => (
             <div key={gate.id} className="mb-2 rounded border border-[var(--line)] p-2 text-xs">
@@ -462,9 +561,9 @@ function NodeDrawer({
       </section>
 
       <section className="mb-4">
-        <h3 className="mb-2 text-sm text-[var(--brass)]">Token / 费用明细</h3>
+        <h3 className="mb-2 text-sm text-[var(--brass)]">{t("ledger")}</h3>
         {ledger.length === 0 ? (
-          <div className="text-xs text-[var(--muted)]">尚无计费记录</div>
+          <div className="text-xs text-[var(--muted)]">{t("noLedger")}</div>
         ) : (
           ledger.map((entry) => (
             <div key={entry.id} className="text-xs text-[var(--muted)]">
@@ -477,7 +576,7 @@ function NodeDrawer({
 
       {resolution?.markdown ? (
         <section className="mb-4">
-          <h3 className="mb-2 text-sm text-[var(--brass)]">Markdown 决议</h3>
+          <h3 className="mb-2 text-sm text-[var(--brass)]">{t("resolutionMd")}</h3>
           <pre className="whitespace-pre-wrap rounded border border-[var(--line)] p-2 text-[11px]">
             {resolution.markdown}
           </pre>
@@ -486,7 +585,7 @@ function NodeDrawer({
 
       {detail.issue.status === "awaiting_council" && role === "tenth_man" ? (
         <section className="mb-4 space-y-2">
-          <h3 className="text-sm text-[var(--brass)]">议会逐条回应</h3>
+          <h3 className="text-sm text-[var(--brass)]">{t("councilReply")}</h3>
           {challengeIds.map((id) => (
             <div key={id} className="rounded border border-[var(--line)] p-2">
               <div className="text-xs">{id}</div>
@@ -503,12 +602,12 @@ function NodeDrawer({
                   }))
                 }
               >
-                <option value="adopt">采纳</option>
-                <option value="reject">驳回</option>
+                <option value="adopt">{t("adopt")}</option>
+                <option value="reject">{t("reject")}</option>
               </select>
               <textarea
                 className="mt-1 w-full bg-[var(--panel-2)] p-1 text-xs"
-                placeholder="理由"
+                placeholder={t("reason")}
                 value={responses[id]?.reason ?? ""}
                 onChange={(e) =>
                   setResponses((prev) => ({
@@ -535,14 +634,14 @@ function NodeDrawer({
               )
             }
           >
-            提交议会回应
+            {t("submitCouncil")}
           </button>
         </section>
       ) : null}
 
       {detail.issue.status === "awaiting_delivery" ? (
         <section className="mb-4 space-y-2">
-          <h3 className="text-sm text-[var(--brass)]">提交交付证据路径</h3>
+          <h3 className="text-sm text-[var(--brass)]">{t("deliveryPaths")}</h3>
           <textarea
             className="h-20 w-full bg-[var(--panel-2)] p-2 text-xs"
             value={evidenceText}
@@ -553,13 +652,13 @@ function NodeDrawer({
             className="w-full rounded border border-[var(--brass)] py-1 text-sm"
             onClick={() =>
               onDelivery({
-                summary: "人工提交交付证据",
+                summary: t("manualDelivery"),
                 evidencePaths: evidenceText.split("\n").map((item) => item.trim()).filter(Boolean),
                 deliveredAt: new Date().toISOString(),
               })
             }
           >
-            提交并进入问询
+            {t("submitInquiry")}
           </button>
         </section>
       ) : null}
@@ -570,14 +669,14 @@ function NodeDrawer({
           className="flex-1 rounded bg-[var(--brass)] py-2 text-sm text-[var(--ink)]"
           onClick={onRun}
         >
-          人工推进
+          {t("manualAdvance")}
         </button>
         <button
           disabled={busy}
           className="flex-1 rounded border border-[var(--fail)] py-2 text-sm text-[var(--fail)]"
           onClick={onReject}
         >
-          驳回重跑
+          {t("rejectRerun")}
         </button>
       </div>
     </aside>
@@ -615,8 +714,8 @@ function RoleNode({ data }: NodeProps<Node<RoleNodeData>>) {
       <div className="serif text-base">{data.title}</div>
       <div className="text-[11px] text-[var(--muted)]">{data.subtitle}</div>
       <div className={`mt-2 text-xs ${statusColor(data.status)}`}>
-        {STATUS_LABEL[data.status] ?? data.status}
-        {data.current ? " · 当前" : ""}
+        {translate(readStoredLocale(), data.status)}
+        {data.current ? ` · ${translate(readStoredLocale(), "current")}` : ""}
       </div>
       <Handle type="source" position={Position.Right} />
     </div>
@@ -700,7 +799,192 @@ function artifactsForRole(role: RoleId, artifacts: Artifact[]) {
   return artifacts.filter((item) => map[role].includes(item.kind));
 }
 
-function ConfigPage() {
+function LibraryPage({ locale }: { locale: Locale }) {
+  const t = (key: string) => translate(locale, key);
+  const [category, setCategory] = useState<NobelCategory | "">("");
+  const [query, setQuery] = useState("");
+  const [entries, setEntries] = useState<LibraryEntry[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [selected, setSelected] = useState<LibraryEntry | null>(null);
+  const [editing, setEditing] = useState<Partial<LibraryEntry> | null>(null);
+  const [error, setError] = useState("");
+
+  async function refresh() {
+    const data = await api.listLibrary({
+      category: category || undefined,
+      q: query || undefined,
+    });
+    setEntries(data.entries);
+    setCounts(data.counts);
+  }
+
+  useEffect(() => {
+    refresh().catch((err) => setError(String(err.message || err)));
+  }, [category, query]);
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside className="w-64 shrink-0 overflow-auto border-r border-[var(--line)] p-4">
+        <button
+          className={`mb-2 w-full rounded px-3 py-2 text-left text-sm ${category === "" ? "bg-[var(--panel-2)]" : ""}`}
+          onClick={() => setCategory("")}
+        >
+          {t("all")}
+        </button>
+        {NOBEL_IDS.map((id) => {
+          const item = { id, label: t(id) };
+          return (
+          <button
+            key={item.id}
+            className={`mb-2 w-full rounded px-3 py-2 text-left text-sm ${category === item.id ? "bg-[var(--panel-2)]" : ""}`}
+            onClick={() => setCategory(item.id)}
+          >
+            {item.label}
+            <span className="ml-2 text-[var(--muted)]">{counts[item.id] ?? 0}</span>
+          </button>
+          );
+        })}
+      </aside>
+      <main className="min-w-0 flex-1 overflow-auto p-5">
+        <div className="mb-4 flex gap-2">
+          <input
+            className="flex-1 rounded bg-[var(--panel-2)] px-3 py-2 text-sm"
+            placeholder={t("searchLibrary")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button
+            className="rounded bg-[var(--brass)] px-3 py-2 text-sm text-[var(--ink)]"
+            onClick={() =>
+              setEditing({
+                title: "",
+                category: (category || "economics") as NobelCategory,
+                summary: "",
+                body: "",
+                sourceLevel: "L3",
+                tags: [],
+                verificationStatus: "pending",
+              })
+            }
+          >
+            {t("addEntry")}
+          </button>
+        </div>
+        {error ? <div className="mb-3 text-sm text-[var(--fail)]">{error}</div> : null}
+        <div className="grid gap-3">
+          {entries.map((entry) => (
+            <button
+              key={entry.id}
+              className="rounded border border-[var(--line)] p-3 text-left"
+              onClick={() => setSelected(entry)}
+            >
+              <div className="text-sm">{entry.title}</div>
+              <div className="mt-1 text-xs text-[var(--muted)]">
+                {t(entry.category)} ｜ {entry.sourceLevel} ｜{" "}
+                {entry.verificationStatus}
+              </div>
+              <div className="mt-2 text-xs text-[var(--muted)]">{entry.summary}</div>
+            </button>
+          ))}
+        </div>
+      </main>
+      {selected ? (
+        <aside className="w-[380px] shrink-0 overflow-auto border-l border-[var(--line)] p-4">
+          <div className="mb-3 flex justify-between">
+            <div className="serif text-lg">{selected.title}</div>
+            <button onClick={() => setSelected(null)}>{t("close")}</button>
+          </div>
+          <div className="mb-2 text-xs text-[var(--brass)]">
+            {t(selected.category)} ｜ {selected.sourceLevel}
+          </div>
+          <p className="mb-3 text-sm">{selected.summary}</p>
+          <pre className="whitespace-pre-wrap text-xs text-[var(--muted)]">{selected.body}</pre>
+          {selected.sourceUrl ? (
+            <div className="mt-3 text-xs">{t("sourceUrl")}: {selected.sourceUrl}</div>
+          ) : null}
+          <div className="mt-4 flex gap-2">
+            <button
+              className="rounded border border-[var(--brass)] px-3 py-1 text-sm"
+              onClick={() => setEditing(selected)}
+            >
+              {t("edit")}
+            </button>
+            <button
+              className="rounded border border-[var(--fail)] px-3 py-1 text-sm text-[var(--fail)]"
+              onClick={async () => {
+                await api.deleteLibrary(selected.id);
+                setSelected(null);
+                await refresh();
+              }}
+            >
+              {t("delete")}
+            </button>
+          </div>
+        </aside>
+      ) : null}
+      {editing ? (
+        <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-xl rounded border border-[var(--line)] bg-[var(--panel)] p-4">
+            <div className="serif mb-3 text-lg">{editing.id ? t("editEntry") : t("newEntry")}</div>
+            <input
+              className="mb-2 w-full rounded bg-[var(--panel-2)] px-2 py-1"
+              placeholder={t("title")}
+              value={editing.title ?? ""}
+              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+            />
+            <select
+              className="mb-2 w-full rounded bg-[var(--panel-2)] px-2 py-1"
+              value={editing.category ?? "economics"}
+              onChange={(e) =>
+                setEditing({ ...editing, category: e.target.value as NobelCategory })
+              }
+            >
+              {NOBEL_IDS.map((id) => {
+          const item = { id, label: t(id) };
+          return (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              );
+              })}
+            </select>
+            <textarea
+              className="mb-2 h-20 w-full rounded bg-[var(--panel-2)] px-2 py-1"
+              placeholder={t("summary")}
+              value={editing.summary ?? ""}
+              onChange={(e) => setEditing({ ...editing, summary: e.target.value })}
+            />
+            <textarea
+              className="mb-2 h-32 w-full rounded bg-[var(--panel-2)] px-2 py-1"
+              placeholder={t("body")}
+              value={editing.body ?? ""}
+              onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+            />
+            <div className="flex gap-2">
+              <button
+                className="rounded bg-[var(--brass)] px-3 py-1 text-sm text-[var(--ink)]"
+                onClick={async () => {
+                  if (editing.id) await api.updateLibrary(editing.id, editing);
+                  else await api.createLibrary(editing);
+                  setEditing(null);
+                  await refresh();
+                }}
+              >
+                {t("save")}
+              </button>
+              <button className="rounded border border-[var(--line)] px-3 py-1 text-sm" onClick={() => setEditing(null)}>
+                {t("cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ConfigPage({ locale }: { locale: Locale }) {
+  const t = (key: string) => translate(locale, key);
   const [models, setModels] = useState<RoleModel[]>([]);
   const [acls, setAcls] = useState<RoleAcl[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
@@ -716,10 +1000,9 @@ function ConfigPage() {
 
   return (
     <div className="overflow-auto p-6">
-      <h2 className="serif mb-4 text-2xl">模型与角色配置</h2>
+      <h2 className="serif mb-4 text-2xl">{t("configTitle")}</h2>
       <p className="mb-6 max-w-3xl text-sm text-[var(--muted)]">
-        默认使用 Demo Provider，无需 API Key 即可跑通。填写官方直连或 OpenRouter / LiteLLM
-        兼容网关后，可按角色切换真实模型。密钥仅保存在本地 SQLite。
+        {t("configHelp")}
       </p>
 
       <div className="mb-8 grid gap-3">
@@ -728,7 +1011,7 @@ function ConfigPage() {
             key={model.role}
             className="grid grid-cols-5 gap-2 rounded border border-[var(--line)] p-3 text-sm"
           >
-            <div className="serif">{ROLES.find((item) => item.id === model.role)?.title}</div>
+            <div className="serif">{t(model.role)}</div>
             <select
               className="bg-[var(--panel-2)] px-2"
               value={model.provider}
@@ -763,7 +1046,7 @@ function ConfigPage() {
                   setModels(next);
                 }}
               />
-              原生搜索
+              {t("nativeSearchToggle")}
             </label>
             <div className="text-xs text-[var(--muted)]">
               ACL：{acls.find((item) => item.role === model.role)?.readableArtifacts.join("、")}
@@ -772,7 +1055,56 @@ function ConfigPage() {
         ))}
       </div>
 
-      <h3 className="serif mb-3 text-lg">供应商密钥与网关</h3>
+      <h3 className="serif mb-3 text-lg">{t("libraryPerms")}</h3>
+      <div className="mb-8 grid gap-3">
+        {acls.map((acl, index) => (
+          <div key={acl.role} className="rounded border border-[var(--line)] p-3 text-sm">
+            <div className="mb-2 flex items-center gap-3">
+              <span className="serif">{t(acl.role)}</span>
+              <select
+                className="bg-[var(--panel-2)] px-2 py-1"
+                value={acl.libraryPermission ?? "none"}
+                onChange={(e) => {
+                  const next = [...acls];
+                  next[index] = {
+                    ...acl,
+                    libraryPermission: e.target.value as RoleAcl["libraryPermission"],
+                  };
+                  setAcls(next);
+                }}
+              >
+                <option value="none">{t("permNone")}</option>
+                <option value="read">{t("permRead")}</option>
+                <option value="write">{t("permWrite")}</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap gap-3 text-xs">
+              {NOBEL_IDS.map((id) => {
+              const category = { id, label: t(id) };
+              return (
+                <label key={category.id} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={(acl.libraryCategories ?? []).includes(category.id)}
+                    onChange={(e) => {
+                      const current = new Set(acl.libraryCategories ?? []);
+                      if (e.target.checked) current.add(category.id);
+                      else current.delete(category.id);
+                      const next = [...acls];
+                      next[index] = { ...acl, libraryCategories: [...current] };
+                      setAcls(next);
+                    }}
+                  />
+                  {category.label}
+                </label>
+              );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <h3 className="serif mb-3 text-lg">{t("providerKeys")}</h3>
       <div className="mb-6 grid max-w-3xl grid-cols-2 gap-3 text-sm">
         {[
           ["openaiApiKey", "OpenAI API Key"],
@@ -782,8 +1114,8 @@ function ConfigPage() {
           ["openrouterBaseUrl", "OpenRouter Base URL"],
           ["litellmApiKey", "LiteLLM API Key"],
           ["litellmBaseUrl", "LiteLLM Base URL"],
-          ["compatibleApiKey", "兼容网关 API Key"],
-          ["compatibleBaseUrl", "兼容网关 Base URL"],
+          ["compatibleApiKey", t("compatibleKey")],
+          ["compatibleBaseUrl", t("compatibleUrl")],
         ].map(([key, label]) => (
           <label key={key} className="block">
             <div className="mb-1 text-xs text-[var(--muted)]">{label}</div>
@@ -801,10 +1133,10 @@ function ConfigPage() {
         className="rounded bg-[var(--brass)] px-4 py-2 text-sm text-[var(--ink)]"
         onClick={async () => {
           await api.saveConfig({ models, acls, settings });
-          setMessage("配置已保存");
+          setMessage(t("configSaved"));
         }}
       >
-        保存配置
+        {t("saveConfig")}
       </button>
       {message ? <span className="ml-3 text-sm text-[var(--pass)]">{message}</span> : null}
     </div>

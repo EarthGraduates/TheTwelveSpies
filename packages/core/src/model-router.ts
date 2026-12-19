@@ -6,7 +6,8 @@ import { generateText, Output, tool, isStepCount } from "ai";
 import { z } from "zod";
 import { generateDemoRoleOutput, type DemoFault } from "./demo-provider";
 import { usageFromTokens } from "./pricing";
-import { ROLE_SYSTEM_PROMPTS } from "./prompts";
+import { contextPromptPrefix, roleSystemPrompt } from "./prompts";
+import { normalizeLocale, type Locale } from "./locale";
 import {
   inquiryReportSchema,
   issueCardSchema,
@@ -34,6 +35,7 @@ export interface RoleRunInput {
   settings: ProviderSettings;
   searchProvider: SearchProvider;
   demoFault?: DemoFault;
+  locale?: Locale | string;
 }
 
 export interface RoleRunOutput {
@@ -146,6 +148,7 @@ export async function runRoleModel(input: RoleRunInput): Promise<RoleRunOutput> 
       input.rawDemand,
       input.issueId,
       input.demoFault ?? "none",
+      input.locale ?? "en",
     );
     return {
       artifacts: demo.artifacts,
@@ -161,6 +164,7 @@ export async function runRoleModel(input: RoleRunInput): Promise<RoleRunOutput> 
       input.rawDemand,
       input.issueId,
       input.demoFault ?? "none",
+      input.locale ?? "en",
     );
     return {
       artifacts: demo.artifacts,
@@ -178,7 +182,10 @@ export async function runRoleModel(input: RoleRunInput): Promise<RoleRunOutput> 
 
   if (input.allowedTools.includes("web_search")) {
     tools.search_web = tool({
-      description: "通过可插拔 SearchProvider 检索公开资料",
+      description:
+        normalizeLocale(input.locale) === "zh-CN"
+          ? "通过可插拔 SearchProvider 检索公开资料"
+          : "Search public sources through the pluggable SearchProvider",
       inputSchema: z.object({ query: z.string() }),
       execute: async ({ query }) => input.searchProvider.search(query, { maxResults: 5 }),
     });
@@ -186,8 +193,8 @@ export async function runRoleModel(input: RoleRunInput): Promise<RoleRunOutput> 
 
   const result = await generateText({
     model,
-    system: ROLE_SYSTEM_PROMPTS[input.role],
-    prompt: `以下是按资料白名单组装的上下文，只能基于这些材料工作：\n${input.contextJson}`,
+    system: roleSystemPrompt(input.role, input.locale),
+    prompt: `${contextPromptPrefix(input.locale)}${input.contextJson}`,
     output: Output.object({ schema }),
     tools: Object.keys(tools).length ? (tools as never) : undefined,
     stopWhen: Object.keys(tools).length ? isStepCount(6) : undefined,
@@ -222,6 +229,7 @@ export function defaultRoleModels(): RoleModelConfig[] {
 export function defaultProviderSettings(): ProviderSettings {
   return {
     defaultProvider: "demo",
+    locale: "en",
     openrouterBaseUrl: "https://openrouter.ai/api/v1",
     litellmBaseUrl: "http://127.0.0.1:4000/v1",
   };

@@ -1,108 +1,128 @@
-# TheTwelveSpies（议会 / 十人团多 Agent 决策工作流）
+# TheTwelveSpies (Council / Tenth Man multi-agent decision workflow)
 
-面向复杂业务与系统设计决策的多 Agent 治理工作台。系统把议题送入五个角色节点，用资料白名单保证角色隔离，并用五道零模型成本的代码硬门槛拦住不合格产物。
+A governance workbench for complex business and system-design decisions. Issues move through five role nodes. Context ACLs isolate each role, and five zero-model-cost code gates block incomplete artifacts.
 
-本仓库是**单机最小可用版**：Bun Monorepo + Hono + React Flow。未配置任何 API Key 时，Demo Provider 也能一键跑通完整流转、门禁拦截和模拟费用账本。
+This repository is the **single-node MVP**: Bun monorepo + Hono + React Flow. With no API key, the Demo Provider can still run the full flow, gate blocks, and a simulated cost ledger.
 
-## 架构
+The default language is **English**. The workbench header can switch to **中文**. The choice is stored in `localStorage` and backend settings.
+
+## Architecture
 
 ```
-apps/web          React + Vite + Tailwind + @xyflow/react 议会画布
-apps/server       Hono REST + SSE，bun:sqlite + Drizzle ORM
-packages/core     状态机、Context ACL、五道硬门槛、模型路由、Demo Provider
-data/             SQLite 与议题 Markdown/JSON 落盘
+apps/web          React + Vite + Tailwind + @xyflow/react council canvas
+apps/server       Hono REST + SSE, bun:sqlite + Drizzle ORM
+packages/core     State machine, Context ACL, five hard gates, model router, Demo Provider, Nobel library
+data/             SQLite plus Markdown/JSON exports
 ```
 
-五个角色节点：
+Five role nodes:
 
-1. `proposal` 提案官：收束为议题卡（目标、口径边界、企业目标对齐、3–7 条可证伪假设）
-2. `research` 调研官：L1–L4 信源分级、关键事实交叉验证、未查实边界、多数派意见
-3. `tenth_man` 第十人：只读议题卡 + 多数派报告，禁止读取调研内部草稿
-4. `prototype` 推演验证官：定量推演并形成可执行决议
-5. `inquiry` 议会问询官：对照决议、验收口径与第十人风险项，通过才结案
+1. `proposal` Proposal Officer: converge the demand into an issue card (goal, scope boundary, enterprise alignment, 3–7 falsifiable hypotheses)
+2. `research` Research Officer: L1–L4 source grading, cross-checked key facts, unverified boundaries, majority opinion. Research searches the Nobel library first.
+3. `tenth_man` Tenth Man: reads only the issue card and majority report; research drafts stay isolated
+4. `prototype` Prototype Officer: quantitative reasoning and an executable resolution
+5. `inquiry` Inquiry Officer: recheck the resolution, acceptance criteria, and Tenth Man risks before closure
 
-五道硬门槛：立项门、证据门、第十人门、决议门、问询门。任一门失败即拦截，不准进入下一阶段。
+Five hard gates: initiation, evidence, Tenth Man, resolution, inquiry. A failed gate blocks the next stage.
 
-## 快速启动
+## Nobel knowledge library
 
-需要 [Bun](https://bun.sh) 1.2+。
+The library is partitioned by the six Nobel categories: `physics`, `chemistry`, `physiology_medicine`, `literature`, `peace`, and `economics`.
+
+- Before research starts, the orchestrator searches the library by issue category and keywords, then injects hits as priority context
+- After research, valid L1–L4 findings are written back by category. The research artifact records `libraryHits` and `librarySaved`
+- Each role ACL can set library permission (`none` / `read` / `write`) and the allowed Nobel categories
+- The **Library** view supports category navigation, search, and manual create/edit
+- Files are exported to `data/library/<category>/` as Markdown and JSON
+
+## Quick start
+
+Requires [Bun](https://bun.sh) 1.2+.
 
 ```bash
 bun install
 bun run dev
 ```
 
-- 前端：http://127.0.0.1:5173
-- 后端：http://127.0.0.1:8787
+- Frontend: http://127.0.0.1:5173
+- Backend: http://127.0.0.1:8787
 
-首次启动会自动写入两条示例议题：
+First start seeds sample issues:
 
-- `核心结算链路是否迁到事件驱动架构`：完整五节点结案，可打开流转图、节点抽屉、门禁结果和费用统计
-- `紧急上线未评审支付通道`：立项门故意拦截，用来观察门禁失败
+- `Should the core settlement path move to an event-driven architecture?`: full five-node closure
+- `Emergency launch of an unreviewed payment rail`: initiation gate block
+- `Library-first review before the settlement rewrite`: research hits and library writes
 
-也可分别启动：
+You can also start the apps separately:
 
 ```bash
 bun run dev:server
 bun run dev:web
 ```
 
-生产构建后可由后端托管前端：
+After a production build, the backend can host the frontend:
 
 ```bash
 bun run build
 bun run start
 ```
 
-然后打开 http://127.0.0.1:8787
+Then open http://127.0.0.1:8787
 
-## 模型配置
+## Model configuration
 
-打开界面右上角「模型与角色配置」。
+Open **Models & roles** in the header.
 
-默认全部角色使用 `demo / demo-council`，无需密钥。
+All roles default to `demo / demo-council` and need no key.
 
-### 官方直连
+### Official providers
 
-在配置页填写对应密钥，或设置环境变量：
+Fill in keys on the config page, or set:
 
-- OpenAI：`OPENAI_API_KEY`
-- Anthropic：`ANTHROPIC_API_KEY`
-- Google：`GOOGLE_GENERATIVE_AI_API_KEY`
+- OpenAI: `OPENAI_API_KEY`
+- Anthropic: `ANTHROPIC_API_KEY`
+- Google: `GOOGLE_GENERATIVE_AI_API_KEY`
 
-然后把角色供应商改为 `openai` / `anthropic` / `google`，并填写模型名，例如 `gpt-4o-mini`、`claude-3-5-sonnet-latest`、`gemini-2.0-flash`。
+Then set the role provider to `openai` / `anthropic` / `google` and a model name such as `gpt-4o-mini`, `claude-3-5-sonnet-latest`, or `gemini-2.0-flash`.
 
-调研官与第十人可勾选「原生搜索」，优先使用模型自带联网能力。
+Research and Tenth Man can enable native search.
 
-### OpenRouter / LiteLLM 兼容网关
+### OpenRouter / LiteLLM compatible gateways
 
-- OpenRouter：供应商选 `openrouter`，填写 `OPENROUTER_API_KEY`，默认 Base URL 为 `https://openrouter.ai/api/v1`
-- LiteLLM：供应商选 `litellm`，填写 Base URL（默认 `http://127.0.0.1:4000/v1`）与密钥
-- 其他 OpenAI 兼容网关：供应商选 `openai_compatible`
+- OpenRouter: provider `openrouter`, `OPENROUTER_API_KEY`, default base URL `https://openrouter.ai/api/v1`
+- LiteLLM: provider `litellm`, base URL default `http://127.0.0.1:4000/v1`
+- Other OpenAI-compatible gateways: provider `openai_compatible`
 
-`packages/core` 预留了可插拔 `SearchProvider` 接口。当前内置 Mock 检索；后续可接入 Tavily、Brave 或企业知识库。
+`packages/core` exposes a pluggable `SearchProvider`. The current build ships a mock searcher; Tavily, Brave, or an enterprise knowledge base can be added later.
 
-## 测试
+Agent prompts default to English. Set the issue/user locale to `zh-CN` to switch prompts and demo artifacts to Chinese.
+
+## Tests
 
 ```bash
 bun test
 ```
 
-覆盖内容：
+Coverage includes:
 
-- 状态机流转与驳回环路
-- 第十人资料白名单隔离（拿不到调研内部草稿）
-- 五道硬门槛的通过与故意违规拦截
-- Demo Provider 端到端跑通完整议题
-- 费用账本汇总
+- State-machine flow and reject loops
+- Tenth Man ACL isolation (research drafts stay hidden)
+- Pass and fail cases for all five hard gates
+- Demo Provider end-to-end issue run
+- Cost ledger totals
+- Nobel library CRUD and per-category file export
+- Research library-first hits, automatic ingest, and ACL category isolation
 
-## 数据落盘
+## Data on disk
 
-- 数据库：`data/council.sqlite`
-- 议题产物：`data/issues/<issueId>/` 下的 Markdown 与 JSON，便于纳入 Git
+- Database: `data/council.sqlite`
+- Issue artifacts: `data/issues/<issueId>/` Markdown and JSON
+- Library: `data/library/<nobelCategory>/` Markdown and JSON
 
-## 界面说明
+## UI
 
-- 主画布展示五节点流转、实时状态、门禁通过/拦截、Token 与预估费用
-- 点击节点打开右侧抽屉：资料白名单、模型、产物、L1–L4 信源、门禁日志、费用明细，以及人工推进 / 驳回重跑 / Markdown 决议
-- SSE 推送节点启动、门禁结果与状态变化
+- The canvas shows the five-node flow, live status, gate pass/block, tokens, and estimated cost
+- Click a node to open the drawer: ACL, model, artifacts, L1–L4 sources, gate logs, cost, manual advance / reject-and-rerun / Markdown resolution
+- Research drawer shows priority library hits and entries saved in that run
+- SSE streams node start, gate results, and status changes
+- Header language switch: **EN** / **中文**

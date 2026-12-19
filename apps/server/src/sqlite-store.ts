@@ -2,18 +2,30 @@ import {
   DEFAULT_ROLE_ACLS,
   defaultProviderSettings,
   defaultRoleModels,
+  normalizeAcl,
+  seedLibraryEntries,
   type ArtifactKind,
   type CouncilStore,
   type GateLogRecord,
   type IssueRecord,
   type LedgerRecord,
+  type LibraryEntry,
+  type NobelCategory,
   type ProviderSettings,
   type RoleAcl,
   type RoleId,
   type RoleModelConfig,
 } from "@tts/core";
 import { eq } from "drizzle-orm";
-import { artifacts, gateLogs, issues, kv, ledger, openDatabase } from "./db";
+import {
+  artifacts,
+  gateLogs,
+  issues,
+  kv,
+  ledger,
+  libraryEntries,
+  openDatabase,
+} from "./db";
 
 export class SqliteCouncilStore implements CouncilStore {
   constructor(private readonly db: ReturnType<typeof openDatabase>["db"]) {}
@@ -38,6 +50,7 @@ export class SqliteCouncilStore implements CouncilStore {
         title: issue.title,
         rawDemand: issue.rawDemand,
         demoFault: issue.demoFault,
+        locale: issue.locale ?? "en",
         status: issue.status,
         currentNode: issue.currentNode,
         nodeStatuses: JSON.stringify(issue.nodeStatuses),
@@ -50,6 +63,7 @@ export class SqliteCouncilStore implements CouncilStore {
           title: issue.title,
           rawDemand: issue.rawDemand,
           demoFault: issue.demoFault,
+          locale: issue.locale ?? "en",
           status: issue.status,
           currentNode: issue.currentNode,
           nodeStatuses: JSON.stringify(issue.nodeStatuses),
@@ -166,10 +180,98 @@ export class SqliteCouncilStore implements CouncilStore {
     await this.writeJson("role_models", models);
   }
   async getRoleAcls(): Promise<RoleAcl[]> {
-    return (await this.readJson("role_acls")) ?? Object.values(DEFAULT_ROLE_ACLS);
+    const stored = (await this.readJson<RoleAcl[]>("role_acls")) ?? Object.values(DEFAULT_ROLE_ACLS);
+    return stored.map((item) => normalizeAcl(item));
   }
   async saveRoleAcls(acls: RoleAcl[]) {
-    await this.writeJson("role_acls", acls);
+    await this.writeJson(
+      "role_acls",
+      acls.map((item) => normalizeAcl(item)),
+    );
+  }
+
+  async listLibrary(filter?: { category?: NobelCategory; q?: string }): Promise<LibraryEntry[]> {
+    const rows = await this.db.select().from(libraryEntries);
+    let entries = rows.map(rowToLibrary);
+    if (filter?.category) {
+      entries = entries.filter((item) => item.category === filter.category);
+    }
+    if (filter?.q) {
+      const q = filter.q.toLowerCase();
+      entries = entries.filter((item) =>
+        `${item.title} ${item.summary} ${item.body} ${item.tags.join(" ")}`
+          .toLowerCase()
+          .includes(q),
+      );
+    }
+    return entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async getLibraryEntry(id: string): Promise<LibraryEntry | null> {
+    const rows = await this.db
+      .select()
+      .from(libraryEntries)
+      .where(eq(libraryEntries.id, id));
+    return rows[0] ? rowToLibrary(rows[0]) : null;
+  }
+
+  async saveLibraryEntry(entry: LibraryEntry): Promise<void> {
+    await this.db
+      .insert(libraryEntries)
+      .values({
+        id: entry.id,
+        title: entry.title,
+        category: entry.category,
+        tags: JSON.stringify(entry.tags),
+        summary: entry.summary,
+        body: entry.body,
+        sourceLevel: entry.sourceLevel,
+        sourceUrl: entry.sourceUrl,
+        verificationStatus: entry.verificationStatus,
+        sourceIssueId: entry.sourceIssueId,
+        sourceNode: entry.sourceNode,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+      })
+      .onConflictDoUpdate({
+        target: libraryEntries.id,
+        set: {
+          title: entry.title,
+          category: entry.category,
+          tags: JSON.stringify(entry.tags),
+          summary: entry.summary,
+          body: entry.body,
+          sourceLevel: entry.sourceLevel,
+          sourceUrl: entry.sourceUrl,
+          verificationStatus: entry.verificationStatus,
+          sourceIssueId: entry.sourceIssueId,
+          sourceNode: entry.sourceNode,
+          updatedAt: entry.updatedAt,
+        },
+      });
+  }
+
+  async deleteLibraryEntry(id: string): Promise<void> {
+    await this.db.delete(libraryEntries).where(eq(libraryEntries.id, id));
+  }
+
+  async seedLibraryIfEmpty(locale: "en" | "zh-CN" = "en") {
+    const existing = await this.listLibrary();
+    if (existing.length > 0) return;
+    for (const entry of seedLibraryEntries(undefined, locale)) {
+      await this.saveLibraryEntry(entry);
+    }
+  }
+
+  async refreshCanonicalLibrary(locale: "en" | "zh-CN" = "en") {
+    for (const entry of seedLibraryEntries(undefined, locale)) {
+      const current = await this.getLibraryEntry(entry.id);
+      await this.saveLibraryEntry({
+        ...entry,
+        createdAt: current?.createdAt ?? entry.createdAt,
+        updatedAt: new Date().toISOString(),
+      });
+    }
   }
   async getProviderSettings(): Promise<ProviderSettings> {
     return {
@@ -197,12 +299,31 @@ export class SqliteCouncilStore implements CouncilStore {
   }
 }
 
+function rowToLibrary(row: typeof libraryEntries.$inferSelect): LibraryEntry {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category as LibraryEntry["category"],
+    tags: JSON.parse(row.tags),
+    summary: row.summary,
+    body: row.body,
+    sourceLevel: row.sourceLevel as LibraryEntry["sourceLevel"],
+    sourceUrl: row.sourceUrl ?? undefined,
+    verificationStatus: row.verificationStatus as LibraryEntry["verificationStatus"],
+    sourceIssueId: row.sourceIssueId ?? undefined,
+    sourceNode: row.sourceNode ?? undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 function rowToIssue(row: typeof issues.$inferSelect): IssueRecord {
   return {
     id: row.id,
     title: row.title,
     rawDemand: row.rawDemand,
     demoFault: row.demoFault,
+    locale: (row.locale as IssueRecord["locale"]) ?? "en",
     status: row.status as IssueRecord["status"],
     currentNode: row.currentNode as IssueRecord["currentNode"],
     nodeStatuses: JSON.parse(row.nodeStatuses),

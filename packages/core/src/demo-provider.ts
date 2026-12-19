@@ -11,6 +11,17 @@ import type {
   TokenUsage,
 } from "./types";
 import { usageFromTokens } from "./pricing";
+import { normalizeLocale, type Locale } from "./locale";
+import {
+  buildDemoCouncilResponsesZh,
+  buildDemoDeliveryZh,
+  buildDemoInquiryZh,
+  buildDemoIssueCardZh,
+  buildDemoResearchZh,
+  buildDemoResolutionZh,
+  buildDemoTenthManZh,
+  generateDemoRoleOutputZh,
+} from "./demo-provider-zh";
 
 export type DemoFault =
   | "none"
@@ -32,18 +43,25 @@ function usage(input: number, output: number): TokenUsage {
   return usageFromTokens(DEMO_MODEL, "demo", input, output);
 }
 
-export function buildDemoIssueCard(rawDemand: string, fault: DemoFault): IssueCard {
+export function buildDemoIssueCard(
+  rawDemand: string,
+  fault: DemoFault,
+  locale: Locale | string = "en",
+): IssueCard {
+  if (normalizeLocale(locale) === "zh-CN") {
+    return buildDemoIssueCardZh(rawDemand, fault);
+  }
   if (fault === "initiation") {
     return {
-      title: "未收束的紧急上线请求",
-      goal: "尽快上线",
+      title: "Unscoped emergency launch request",
+      goal: "Ship immediately",
       scopeBoundary: "",
       outOfScope: [],
-      enterpriseAlignment: "短期收入",
+      enterpriseAlignment: "Short-term revenue",
       hypotheses: [
         {
           id: "H1",
-          statement: "现在上线不会出事",
+          statement: "Launching now will not cause harm",
           falsifyIf: "",
         },
       ],
@@ -52,72 +70,83 @@ export function buildDemoIssueCard(rawDemand: string, fault: DemoFault): IssueCa
   }
 
   return {
-    title: "核心结算链路是否迁到事件驱动架构",
-    goal: "在不牺牲对账正确性的前提下，评估结算链路事件驱动改造是否应在本季度立项。",
+    title: "Should the core settlement path move to an event-driven architecture?",
+    goal: "Decide whether an event-driven settlement rewrite should be approved this quarter without weakening reconciliation correctness.",
     scopeBoundary:
-      "仅覆盖境内人民币结算主链路（下单成功 → 清算 → 对账 → 入账），不含跨境、营销补贴与历史数据迁移。",
-    outOfScope: ["跨境结算", "营销补贴清算", "五年以上历史库迁移"],
+      "Domestic CNY settlement main path only (order success → clearing → reconciliation → posting). Cross-border, marketing subsidies, and historical migration are out of scope.",
+    outOfScope: [
+      "Cross-border settlement",
+      "Marketing subsidy clearing",
+      "Historical store migration beyond five years",
+    ],
     enterpriseAlignment:
-      "对齐“结算正确性优先于吞吐”与“可审计变更”两项企业目标；若改造削弱对账闭环则判定为不对齐。",
+      "Aligns with “settlement correctness over throughput” and “auditable change”. If the rewrite weakens the reconciliation loop, it is not aligned.",
     hypotheses: [
       {
         id: "H1",
-        statement: "事件驱动改造后，日终对账差异率不会高于现行基线 0.02%。",
-        falsifyIf: "灰度两周日终对账差异率 > 0.02%。",
+        statement: "After the event-driven rewrite, end-of-day reconciliation variance stays at or below the current 0.02% baseline.",
+        falsifyIf: "Two-week canary end-of-day variance exceeds 0.02%.",
       },
       {
         id: "H2",
-        statement: "峰值清算延迟可控制在 3 秒内，且无需扩大核心账务库规格。",
-        falsifyIf: "峰值 P99 清算延迟 > 3 秒，或必须升配账务库。",
+        statement: "Peak clearing latency stays within 3 seconds without upsizing the core ledger store.",
+        falsifyIf: "Peak P99 clearing latency exceeds 3 seconds, or the ledger store must be upsized.",
       },
       {
         id: "H3",
-        statement: "监管要求的审计轨迹可在事件日志中完整还原单笔资金路径。",
-        falsifyIf: "抽检 100 笔中有任一笔无法还原完整资金路径。",
+        statement: "Required audit trails can reconstruct the full cash path of a single payment from the event log.",
+        falsifyIf: "Any of 100 sampled payments cannot be fully reconstructed.",
       },
       {
         id: "H4",
-        statement: "改造可在一个季度内完成双轨对账，不必一次性切流。",
-        falsifyIf: "双轨对账无法在 90 天内稳定运行。",
+        statement: "Dual-run reconciliation can finish within one quarter without a one-shot cutover.",
+        falsifyIf: "Dual-run reconciliation cannot run stably for 90 days.",
       },
     ],
     rawDemand,
   };
 }
 
-export function buildDemoResearch(fault: DemoFault): {
+export function buildDemoResearch(
+  fault: DemoFault,
+  locale: Locale | string = "en",
+): {
   draft: ResearchDraft;
   report: MajorityReport;
 } {
+  if (normalizeLocale(locale) === "zh-CN") {
+    return buildDemoResearchZh(fault);
+  }
+
   const draft: ResearchDraft = {
     internalNotes:
-      "INTERNAL_DRAFT_SECRET_调研官草稿：曾考虑直接引用微博爆料称对账系统已崩溃，后因无法核实而丢弃。第十人绝不能看到这段文字。",
-    workingHypotheses: ["先做双轨对账再切流", "保留原清算作业作为回滚面"],
+      "INTERNAL_DRAFT_SECRET research draft: considered citing a social rumor that reconciliation had collapsed, then discarded it as unverified. The Tenth Man must never see this text.",
+    workingHypotheses: ["Dual-run reconciliation before cutover", "Keep the old clearing job as rollback"],
     rawSearchLog: [
-      "INTERNAL_SEARCH_LOG 查询 site:gov 支付清算审计",
-      "INTERNAL_SEARCH_LOG 丢弃 L4 社群传闻",
+      "INTERNAL_SEARCH_LOG query site:gov payment clearing audit",
+      "INTERNAL_SEARCH_LOG discarded L4 community rumor",
     ],
-    discardedLeads: ["INTERNAL_DISCARDED 匿名论坛称监管即将叫停事件驱动"],
+    discardedLeads: ["INTERNAL_DISCARDED anonymous forum claim that regulators will halt event-driven work"],
   };
 
   if (fault === "evidence") {
     return {
       draft,
       report: {
-        summary: "多数派倾向立即全面切流。",
+        summary: "The majority wants an immediate full cutover.",
         keyFacts: [
           {
             id: "F1",
-            statement: "社群普遍认为现有对账已经不可用。",
+            statement: "Community posts claim the current reconciliation path is unusable.",
             sourceIds: ["S-L4"],
-            independentPublishers: ["匿名社群"],
+            independentPublishers: ["Anonymous community"],
             status: "verified",
           },
         ],
         keyConclusions: [
           {
             id: "C1",
-            statement: "应当本周全面切到事件驱动。",
+            statement: "Cut over fully to event-driven this week.",
             sourceIds: ["S-L4"],
             highestSourceLevel: "L4",
             pendingVerification: false,
@@ -126,16 +155,16 @@ export function buildDemoResearch(fault: DemoFault): {
         sources: [
           {
             id: "S-L4",
-            title: "某群聊爆料",
+            title: "Group-chat rumor",
             level: "L4",
-            publisher: "匿名社群",
-            excerpt: "听说对账已经崩了",
+            publisher: "Anonymous community",
+            excerpt: "Heard reconciliation already collapsed",
           },
         ],
         unverifiedBoundaries: [],
-        majorityOpinion: "立即全面切流。",
-        acceptedItems: ["全面切流"],
-        vetoItems: ["继续双轨"],
+        majorityOpinion: "Cut over immediately.",
+        acceptedItems: ["Full cutover"],
+        vetoItems: ["Keep dual-run"],
       },
     };
   }
@@ -144,34 +173,34 @@ export function buildDemoResearch(fault: DemoFault): {
     draft,
     report: {
       summary:
-        "合规与工程先例支持“先双轨、后切流”的事件驱动改造，但必须把对账差异率和审计还原作为硬门槛。",
+        "Compliance and engineering precedent support an event-driven rewrite that dual-runs first and cuts over later, with reconciliation variance and audit reconstruction as hard gates.",
       keyFacts: [
         {
           id: "F1",
-          statement: "支付清算类系统变更需保留可还原的审计轨迹。",
+          statement: "Payment-clearing changes must retain a reconstructable audit trail.",
           sourceIds: ["S1", "S2"],
-          independentPublishers: ["中国人民银行", "示例清算标准委员会"],
+          independentPublishers: ["Example central bank", "Example clearing standards body"],
           status: "verified",
         },
         {
           id: "F2",
-          statement: "同类机构采用双轨对账过渡，灰度期差异率可回到基线附近。",
+          statement: "Peer institutions used dual-run reconciliation, and canary variance returned near baseline.",
           sourceIds: ["S3", "S4"],
-          independentPublishers: ["金融时报", "一线工程实测"],
+          independentPublishers: ["Example financial daily", "First-hand engineering test"],
           status: "verified",
         },
       ],
       keyConclusions: [
         {
           id: "C1",
-          statement: "本季度可立项事件驱动改造，但不得跳过双轨对账。",
+          statement: "The event-driven rewrite may be approved this quarter, but dual-run reconciliation cannot be skipped.",
           sourceIds: ["S1", "S3"],
           highestSourceLevel: "L1",
           pendingVerification: false,
         },
         {
           id: "C2",
-          statement: "全面一次性切流风险高于可接受阈值，应予否决。",
+          statement: "A one-shot full cutover exceeds the acceptable risk threshold and should be vetoed.",
           sourceIds: ["S2", "S4"],
           highestSourceLevel: "L2",
           pendingVerification: false,
@@ -180,172 +209,193 @@ export function buildDemoResearch(fault: DemoFault): {
       sources: [
         {
           id: "S1",
-          title: "支付清算业务审计要求（演示 L1）",
+          title: "Payment clearing audit requirements (demo L1)",
           url: "https://www.pbc.gov.example/audit",
           level: "L1",
-          publisher: "中国人民银行",
-          excerpt: "关键资金路径应可追溯、可还原。",
+          publisher: "Example central bank",
+          excerpt: "Critical cash paths must be traceable and reconstructable.",
         },
         {
           id: "S2",
-          title: "清算系统变更控制标准（演示 L1）",
+          title: "Clearing change-control standard (demo L1)",
           url: "https://standards.example/clearing",
           level: "L1",
-          publisher: "示例清算标准委员会",
-          excerpt: "重大变更应具备回滚面与对账口径。",
+          publisher: "Example clearing standards body",
+          excerpt: "Material changes need a rollback surface and a reconciliation scope.",
         },
         {
           id: "S3",
-          title: "机构双轨清算过渡观察（演示 L2）",
+          title: "Peer dual-run clearing transition (demo L2)",
           url: "https://www.ft.example/dual-run",
           level: "L2",
-          publisher: "金融时报",
-          excerpt: "双轨运行是常见过渡策略。",
+          publisher: "Example financial daily",
+          excerpt: "Dual-run is a common transition strategy.",
         },
         {
           id: "S4",
-          title: "结算峰值延迟实测（演示 L3）",
+          title: "Settlement peak latency test (demo L3)",
           url: "https://eng.example/latency",
           level: "L3",
-          publisher: "一线工程实测",
-          excerpt: "削峰后 P99 可压回 3 秒内。",
+          publisher: "First-hand engineering test",
+          excerpt: "After peak shaving, P99 can return under 3 seconds.",
         },
         {
           id: "S5",
-          title: "社群传闻：监管叫停（演示 L4，仅线索）",
+          title: "Community rumor: regulator halt (demo L4, lead only)",
           level: "L4",
-          publisher: "匿名社群",
-          excerpt: "未核实传闻，不进入结论。",
+          publisher: "Anonymous community",
+          excerpt: "Unverified rumor; not used as a conclusion.",
         },
       ],
       unverifiedBoundaries: [
-        "跨境清算通道是否复用同一事件总线尚未查实",
-        "峰值日促销叠加时的账务库锁竞争缺少生产数据",
+        "Whether cross-border clearing reuse the same event bus is unverified",
+        "Ledger lock contention on peak promotion days lacks production data",
       ],
       majorityOpinion:
-        "同意立项，但必须双轨对账、保留回滚面，并否决一次性全面切流。",
-      acceptedItems: ["本季度立项", "双轨对账不少于两周", "保留原清算作业回滚面"],
-      vetoItems: ["本周一次性全面切流", "取消日终对账"],
+        "Approve the project, but require dual-run reconciliation, keep a rollback surface, and veto a one-shot full cutover.",
+      acceptedItems: [
+        "Approve this quarter",
+        "Dual-run reconciliation for at least two weeks",
+        "Keep the old clearing job as rollback",
+      ],
+      vetoItems: ["Full cutover this week", "Cancel end-of-day reconciliation"],
     },
   };
 }
 
-export function buildDemoTenthMan(fault: DemoFault): TenthManReport | null {
+export function buildDemoTenthMan(
+  fault: DemoFault,
+  locale: Locale | string = "en",
+): TenthManReport | null {
+  if (normalizeLocale(locale) === "zh-CN") {
+    return buildDemoTenthManZh(fault);
+  }
   if (fault === "tenth_man") return null;
   return {
     challengesToConsensus: [
       {
         id: "TM-C1",
-        target: "双轨对账不少于两周即可切流",
+        target: "Two weeks of dual-run is enough before cutover",
         argument:
-          "两周窗口可能覆盖不到月末结息与大促峰值，一致认可的“两周”可能系统性低估尾部风险。",
+          "A two-week window may miss month-end interest posting and promotion peaks, so the agreed “two weeks” may systematically understate tail risk.",
         severity: "fatal",
       },
       {
         id: "TM-C2",
-        target: "不必扩大核心账务库规格",
+        target: "No need to upsize the core ledger store",
         argument:
-          "事件重放会放大读修复流量，多数派未给出账务库在重放风暴下的容量账。",
+          "Event replay amplifies read-repair traffic, and the majority did not size the ledger under a replay storm.",
         severity: "major",
       },
     ],
     challengesToVetoes: [
       {
         id: "TM-V1",
-        vetoItem: "本周一次性全面切流",
+        vetoItem: "Full cutover this week",
         missedCompromise:
-          "可对低风险内部调账科目做影子切流，而不必把“全面切流”整项打死，从而提前暴露幂等缺陷。",
+          "Low-risk internal adjustment accounts could shadow-cut over without killing the entire full-cutover veto, exposing idempotency defects earlier.",
       },
     ],
     overallDissent:
-      "多数派方向大体成立，但把过渡窗口和容量账算得过满；否决项里也存在可回收的折中路径。",
+      "The majority direction is broadly sound, but the transition window and capacity math are too tight; the veto list also hides a recoverable compromise.",
   };
 }
 
-export function buildDemoCouncilResponses(): CouncilResponse[] {
+export function buildDemoCouncilResponses(locale: Locale | string = "en"): CouncilResponse[] {
+  if (normalizeLocale(locale) === "zh-CN") return buildDemoCouncilResponsesZh();
   return [
     {
       challengeId: "TM-C1",
       decision: "adopt",
-      reason: "采纳。双轨窗口延长到覆盖一个完整月末，并加入大促演练。",
+      reason: "Adopted. Extend dual-run to cover a full month-end and add a promotion drill.",
     },
     {
       challengeId: "TM-C2",
       decision: "adopt",
-      reason: "采纳。决议增加重放风暴容量验收，未达标不得切流。",
+      reason: "Adopted. Add replay-storm capacity acceptance; no cutover until it passes.",
     },
     {
       challengeId: "TM-V1",
       decision: "adopt",
-      reason: "部分回收否决：允许内部调账科目影子切流，仍禁止对客全面切流。",
+      reason: "Partial veto recovery: allow shadow cutover on internal adjustment accounts, still forbid customer-facing full cutover.",
     },
   ];
 }
 
-export function buildDemoResolution(fault: DemoFault): Resolution {
+export function buildDemoResolution(
+  fault: DemoFault,
+  locale: Locale | string = "en",
+): Resolution {
+  if (normalizeLocale(locale) === "zh-CN") {
+    return buildDemoResolutionZh(fault);
+  }
   if (fault === "resolution") {
     return {
-      conclusion: "同意改造。",
-      doList: ["开始改造"],
+      conclusion: "Approve the rewrite.",
+      doList: ["Start the rewrite"],
       dontList: [],
       unverifiedBoundaries: [],
       acceptanceCriteria: [],
       assignees: [],
-      quantitativeNotes: "尚未算账。",
+      quantitativeNotes: "No accounting yet.",
     };
   }
   return {
     conclusion:
-      "批准本季度立项事件驱动改造：先双轨、后切流；允许内部调账科目影子切流；禁止对客全面切流。",
+      "Approve the event-driven rewrite this quarter: dual-run first, then cut over; allow shadow cutover on internal adjustment accounts; forbid customer-facing full cutover.",
     doList: [
-      "搭建结算事件总线与幂等消费",
-      "双轨对账覆盖一个完整月末并完成大促演练",
-      "对内部调账科目做影子切流",
+      "Build the settlement event bus and idempotent consumers",
+      "Dual-run reconciliation across a full month-end and complete a promotion drill",
+      "Shadow-cut over internal adjustment accounts",
     ],
     dontList: [
-      "不对客全面切流",
-      "不取消日终对账",
-      "不在本季度做跨境与历史库迁移",
+      "No customer-facing full cutover",
+      "Do not cancel end-of-day reconciliation",
+      "No cross-border or historical migration this quarter",
     ],
     unverifiedBoundaries: [
-      "跨境清算通道是否复用同一事件总线尚未查实",
-      "峰值日促销叠加时的账务库锁竞争缺少生产数据",
+      "Whether cross-border clearing reuse the same event bus is unverified",
+      "Ledger lock contention on peak promotion days lacks production data",
     ],
     acceptanceCriteria: [
       {
         id: "A1",
-        metric: "日终对账差异率",
-        threshold: "连续覆盖一个完整月末 ≤ 0.02%",
+        metric: "End-of-day reconciliation variance",
+        threshold: "≤ 0.02% across a full month-end",
       },
       {
         id: "A2",
-        metric: "清算 P99 延迟",
-        threshold: "峰值 ≤ 3 秒",
+        metric: "Clearing P99 latency",
+        threshold: "Peak ≤ 3 seconds",
       },
       {
         id: "A3",
-        metric: "审计还原成功率",
-        threshold: "抽检 100 笔资金路径还原成功率 = 100%",
+        metric: "Audit reconstruction success",
+        threshold: "100 of 100 sampled cash paths reconstruct",
       },
       {
         id: "A4",
-        metric: "重放风暴容量",
-        threshold: "3 倍重放流量下账务库 CPU < 70% 且无锁等待超时",
+        metric: "Replay-storm capacity",
+        threshold: "Ledger CPU < 70% and no lock-wait timeout under 3x replay",
       },
     ],
     assignees: [
-      { owner: "结算工程负责人", task: "交付双轨对账与回滚面" },
-      { owner: "账务平台负责人", task: "完成重放风暴容量验证" },
-      { owner: "合规审计", task: "抽检资金路径还原" },
+      { owner: "Settlement engineering lead", task: "Deliver dual-run reconciliation and rollback" },
+      { owner: "Ledger platform lead", task: "Complete replay-storm capacity verification" },
+      { owner: "Compliance audit", task: "Sample cash-path reconstruction" },
     ],
     quantitativeNotes:
-      "按演示账：双轨两周人力约 6 人周；若跳过双轨，一次对账事故期望损失高于过渡成本一个数量级。月末窗口把尾部样本覆盖率从约 60% 提升到 95%。",
+      "Demo accounting: two weeks of dual-run is about 6 person-weeks. Skipping dual-run makes one reconciliation incident an order of magnitude costlier than the transition. A month-end window raises tail-sample coverage from about 60% to 95%.",
   };
 }
 
-export function buildDemoDelivery(issueId: string): DeliveryEvidence {
+export function buildDemoDelivery(
+  issueId: string,
+  locale: Locale | string = "en",
+): DeliveryEvidence {
+  if (normalizeLocale(locale) === "zh-CN") return buildDemoDeliveryZh(issueId);
   return {
-    summary: "双轨对账、影子切流与审计抽检已按决议完成演示交付。",
+    summary: "Dual-run reconciliation, shadow cutover, and audit sampling were delivered against the resolution.",
     evidencePaths: [
       `data/issues/${issueId}/evidence/recon-month-end.md`,
       `data/issues/${issueId}/evidence/latency-p99.json`,
@@ -358,14 +408,18 @@ export function buildDemoDelivery(issueId: string): DeliveryEvidence {
 export function buildDemoInquiry(
   issueId: string,
   fault: DemoFault,
+  locale: Locale | string = "en",
 ): InquiryReport {
+  if (normalizeLocale(locale) === "zh-CN") {
+    return buildDemoInquiryZh(issueId, fault);
+  }
   if (fault === "inquiry") {
     return {
       evidencePaths: [],
       criteriaChecks: [],
       tenthManRiskChecks: [],
       verdict: "fail",
-      notes: "没有提交真实证据路径。",
+      notes: "No real evidence path was submitted.",
     };
   }
   return {
@@ -377,52 +431,52 @@ export function buildDemoInquiry(
     criteriaChecks: [
       {
         id: "A1",
-        target: "日终对账差异率",
+        target: "End-of-day reconciliation variance",
         passed: true,
         evidencePath: `data/issues/${issueId}/evidence/recon-month-end.md`,
-        notes: "完整月末差异率 0.011%。",
+        notes: "Full month-end variance was 0.011%.",
       },
       {
         id: "A2",
-        target: "清算 P99 延迟",
+        target: "Clearing P99 latency",
         passed: true,
         evidencePath: `data/issues/${issueId}/evidence/latency-p99.json`,
-        notes: "峰值 P99 为 2.4 秒。",
+        notes: "Peak P99 was 2.4 seconds.",
       },
       {
         id: "A3",
-        target: "审计还原成功率",
+        target: "Audit reconstruction success",
         passed: true,
         evidencePath: `data/issues/${issueId}/evidence/audit-replay.md`,
-        notes: "抽检 100 笔全部还原。",
+        notes: "All 100 sampled payments reconstructed.",
       },
       {
         id: "A4",
-        target: "重放风暴容量",
+        target: "Replay-storm capacity",
         passed: true,
         evidencePath: `data/issues/${issueId}/evidence/latency-p99.json`,
-        notes: "3 倍重放流量下账务库 CPU 61%。",
+        notes: "Ledger CPU was 61% under 3x replay.",
       },
     ],
     tenthManRiskChecks: [
       {
         challengeId: "TM-C1",
-        response: "已覆盖完整月末与大促演练，尾部窗口风险关闭。",
+        response: "Full month-end and promotion drill completed; tail-window risk closed.",
         stillPresent: false,
       },
       {
         challengeId: "TM-C2",
-        response: "重放风暴容量验收通过，账务库无需升配。",
+        response: "Replay-storm capacity passed; no ledger upsize required.",
         stillPresent: false,
       },
       {
         challengeId: "TM-V1",
-        response: "内部调账科目影子切流已完成，未对客全面切流。",
+        response: "Internal adjustment shadow cutover completed; no customer-facing full cutover.",
         stillPresent: false,
       },
     ],
     verdict: "pass",
-    notes: "决议口径、验收证据与第十人风险项均已闭合，建议结案。",
+    notes: "Resolution scope, acceptance evidence, and Tenth Man risks are closed. Recommend closure.",
   };
 }
 
@@ -431,16 +485,20 @@ export function generateDemoRoleOutput(
   rawDemand: string,
   issueId: string,
   fault: DemoFault = "none",
+  locale: Locale | string = "en",
 ): DemoGeneration {
+  if (normalizeLocale(locale) === "zh-CN") {
+    return generateDemoRoleOutputZh(role, rawDemand, issueId, fault);
+  }
   if (role === "proposal") {
     return {
-      artifacts: { issue_card: buildDemoIssueCard(rawDemand, fault) },
+      artifacts: { issue_card: buildDemoIssueCard(rawDemand, fault, locale) },
       usage: usage(820, 640),
       model: DEMO_MODEL,
     };
   }
   if (role === "research") {
-    const { draft, report } = buildDemoResearch(fault);
+    const { draft, report } = buildDemoResearch(fault, locale);
     return {
       artifacts: { research_draft: draft, majority_report: report },
       usage: usage(1460, 1180),
@@ -449,20 +507,20 @@ export function generateDemoRoleOutput(
   }
   if (role === "tenth_man") {
     return {
-      artifacts: { tenth_man_report: buildDemoTenthMan(fault) },
+      artifacts: { tenth_man_report: buildDemoTenthMan(fault, locale) },
       usage: usage(980, 760),
       model: DEMO_MODEL,
     };
   }
   if (role === "prototype") {
     return {
-      artifacts: { resolution: buildDemoResolution(fault) },
+      artifacts: { resolution: buildDemoResolution(fault, locale) },
       usage: usage(1320, 1100),
       model: DEMO_MODEL,
     };
   }
   return {
-    artifacts: { inquiry_report: buildDemoInquiry(issueId, fault) },
+    artifacts: { inquiry_report: buildDemoInquiry(issueId, fault, locale) },
     usage: usage(1100, 840),
     model: DEMO_MODEL,
   };

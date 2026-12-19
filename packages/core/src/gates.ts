@@ -1,3 +1,4 @@
+import { normalizeLocale, type Locale } from "./locale";
 import type {
   CouncilResponse,
   GateResult,
@@ -33,27 +34,41 @@ function isBlank(value: string | undefined | null): boolean {
   return !value || value.trim().length === 0;
 }
 
-export function evaluateInitiationGate(card: IssueCard | null | undefined): GateResult {
+function t(locale: Locale, en: string, zh: string) {
+  return locale === "zh-CN" ? zh : en;
+}
+
+export function evaluateInitiationGate(
+  card: IssueCard | null | undefined,
+  locale: Locale | string = "en",
+): GateResult {
+  const lang = normalizeLocale(locale);
   const reasons: string[] = [];
   if (!card) {
-    return fail("initiation", ["缺少结构化议题卡"]);
+    return fail("initiation", [t(lang, "Missing structured issue card", "缺少结构化议题卡")]);
   }
   if (isBlank(card.scopeBoundary)) {
-    reasons.push("缺少口径边界，不准进入调研");
+    reasons.push(t(lang, "Missing scope boundary; research is blocked", "缺少口径边界，不准进入调研"));
   }
   if (!card.hypotheses || card.hypotheses.length < 3) {
-    reasons.push("可证伪假设不足 3 条");
+    reasons.push(t(lang, "Fewer than 3 falsifiable hypotheses", "可证伪假设不足 3 条"));
   }
   if (card.hypotheses && card.hypotheses.length > 7) {
-    reasons.push("可证伪假设超过 7 条，议题未收束");
+    reasons.push(t(lang, "More than 7 hypotheses; the issue is not converged", "可证伪假设超过 7 条，议题未收束"));
   }
   for (const hypothesis of card.hypotheses ?? []) {
     if (isBlank(hypothesis.statement) || isBlank(hypothesis.falsifyIf)) {
-      reasons.push(`假设 ${hypothesis.id || "未编号"} 缺少陈述或证伪条件`);
+      reasons.push(
+        t(
+          lang,
+          `Hypothesis ${hypothesis.id || "unnumbered"} is missing a statement or falsifier`,
+          `假设 ${hypothesis.id || "未编号"} 缺少陈述或证伪条件`,
+        ),
+      );
     }
   }
   if (isBlank(card.goal)) {
-    reasons.push("缺少议题目标");
+    reasons.push(t(lang, "Missing issue goal", "缺少议题目标"));
   }
   return reasons.length ? fail("initiation", reasons) : pass("initiation");
 }
@@ -87,14 +102,17 @@ function highestLevel(sourceIds: string[], sources: Map<string, SourceRef>) {
 
 export function evaluateEvidenceGate(
   report: MajorityReport | null | undefined,
+  locale: Locale | string = "en",
 ): GateResult {
+  const lang = normalizeLocale(locale);
   if (!report) {
-    return fail("evidence", ["缺少多数派调研报告"]);
+    return fail("evidence", [t(lang, "Missing majority research report", "缺少多数派调研报告")]);
   }
 
   const sources = sourceMap(report.sources ?? []);
   const reasons: string[] = [];
   const pendingItems: string[] = [];
+  let hardBlock = false;
   const annotatedFacts = (report.keyFacts ?? []).map((fact) => {
     const publishers = independentPublishers(fact.sourceIds, sources);
     const onlyL4 =
@@ -104,7 +122,11 @@ export function evaluateEvidenceGate(
     if (!verified) {
       pendingItems.push(fact.id);
       reasons.push(
-        `关键事实 ${fact.id} 未完成 ≥2 独立信源交叉验证，强制标为待核实`,
+        t(
+          lang,
+          `Key fact ${fact.id} lacks ≥2 independent sources and is marked pending`,
+          `关键事实 ${fact.id} 未完成 ≥2 独立信源交叉验证，强制标为待核实`,
+        ),
       );
     }
     return {
@@ -120,12 +142,21 @@ export function evaluateEvidenceGate(
     const l4Only = level === "L4" || conclusion.sourceIds.length === 0;
     const weak = l4Only || publishers.length < 2;
     if (l4Only) {
+      hardBlock = true;
       reasons.push(
-        `关键结论 ${conclusion.id} 仅挂 L4 来源或缺少有效信源，禁止作为结论`,
+        t(
+          lang,
+          `Key conclusion ${conclusion.id} cites only L4 or has no valid source and cannot stand`,
+          `关键结论 ${conclusion.id} 仅挂 L4 来源或缺少有效信源，禁止作为结论`,
+        ),
       );
     } else if (publishers.length < 2) {
       reasons.push(
-        `关键结论 ${conclusion.id} 缺少 ≥2 独立信源交叉验证`,
+        t(
+          lang,
+          `Key conclusion ${conclusion.id} lacks ≥2 independent sources`,
+          `关键结论 ${conclusion.id} 缺少 ≥2 独立信源交叉验证`,
+        ),
       );
     }
     if (weak) pendingItems.push(conclusion.id);
@@ -137,13 +168,16 @@ export function evaluateEvidenceGate(
   });
 
   if ((report.keyFacts ?? []).length === 0) {
-    reasons.push("多数派报告缺少关键事实清单");
+    hardBlock = true;
+    reasons.push(t(lang, "Majority report is missing key facts", "多数派报告缺少关键事实清单"));
   }
   if ((report.keyConclusions ?? []).length === 0) {
-    reasons.push("多数派报告缺少关键结论");
+    hardBlock = true;
+    reasons.push(t(lang, "Majority report is missing key conclusions", "多数派报告缺少关键结论"));
   }
   if ((report.unverifiedBoundaries ?? []).filter((item) => !isBlank(item)).length === 0) {
-    reasons.push("缺少未查实边界清单");
+    hardBlock = true;
+    reasons.push(t(lang, "Missing unverified-boundary list", "缺少未查实边界清单"));
   }
 
   const details = {
@@ -156,17 +190,7 @@ export function evaluateEvidenceGate(
     return pass("evidence", details);
   }
 
-  const hardBlock = reasons.some(
-    (reason) =>
-      reason.includes("仅挂 L4") ||
-      reason.includes("缺少多数派") ||
-      reason.includes("缺少关键") ||
-      reason.includes("未查实边界"),
-  );
-
-  return hardBlock
-    ? fail("evidence", reasons, details)
-    : pending("evidence", reasons, details);
+  return hardBlock ? fail("evidence", reasons, details) : pending("evidence", reasons, details);
 }
 
 export function collectChallengeIds(report: TenthManReport): string[] {
@@ -179,17 +203,21 @@ export function collectChallengeIds(report: TenthManReport): string[] {
 export function evaluateTenthManGate(
   report: TenthManReport | null | undefined,
   responses: CouncilResponse[] | null | undefined,
+  locale: Locale | string = "en",
 ): GateResult {
+  const lang = normalizeLocale(locale);
   const reasons: string[] = [];
   if (!report) {
-    return fail("tenth_man", ["缺少独立第十人报告，不准形成决议"]);
+    return fail("tenth_man", [
+      t(lang, "Missing independent Tenth Man report; no resolution may form", "缺少独立第十人报告，不准形成决议"),
+    ]);
   }
   const challengeIds = collectChallengeIds(report);
   if (challengeIds.length === 0) {
-    reasons.push("第十人报告未提出任何挑战");
+    reasons.push(t(lang, "Tenth Man report raised no challenge", "第十人报告未提出任何挑战"));
   }
   if (isBlank(report.overallDissent)) {
-    reasons.push("第十人报告缺少总体反向意见");
+    reasons.push(t(lang, "Tenth Man report is missing overall dissent", "第十人报告缺少总体反向意见"));
   }
 
   const responseMap = new Map(
@@ -198,14 +226,14 @@ export function evaluateTenthManGate(
   for (const id of challengeIds) {
     const response = responseMap.get(id);
     if (!response) {
-      reasons.push(`议会未回应第十人挑战 ${id}`);
+      reasons.push(t(lang, `Council has not answered Tenth Man challenge ${id}`, `议会未回应第十人挑战 ${id}`));
       continue;
     }
     if (response.decision !== "adopt" && response.decision !== "reject") {
-      reasons.push(`挑战 ${id} 缺少采纳/驳回决定`);
+      reasons.push(t(lang, `Challenge ${id} is missing an adopt/reject decision`, `挑战 ${id} 缺少采纳/驳回决定`));
     }
     if (isBlank(response.reason)) {
-      reasons.push(`挑战 ${id} 缺少采纳或驳回理由`);
+      reasons.push(t(lang, `Challenge ${id} is missing an adopt or reject reason`, `挑战 ${id} 缺少采纳或驳回理由`));
     }
   }
 
@@ -214,31 +242,33 @@ export function evaluateTenthManGate(
 
 export function evaluateResolutionGate(
   resolution: Resolution | null | undefined,
+  locale: Locale | string = "en",
 ): GateResult {
+  const lang = normalizeLocale(locale);
   if (!resolution) {
-    return fail("resolution", ["缺少可执行决议"]);
+    return fail("resolution", [t(lang, "Missing executable resolution", "缺少可执行决议")]);
   }
   const reasons: string[] = [];
   if (isBlank(resolution.conclusion)) {
-    reasons.push("决议缺少结论");
+    reasons.push(t(lang, "Resolution is missing a conclusion", "决议缺少结论"));
   }
   if ((resolution.dontList ?? []).filter((item) => !isBlank(item)).length === 0) {
-    reasons.push("缺少不做清单，不准交办");
+    reasons.push(t(lang, "Missing do-not list; assignment is blocked", "缺少不做清单，不准交办"));
   }
   if (
     (resolution.unverifiedBoundaries ?? []).filter((item) => !isBlank(item)).length ===
     0
   ) {
-    reasons.push("缺少未查实边界，不准交办");
+    reasons.push(t(lang, "Missing unverified boundaries; assignment is blocked", "缺少未查实边界，不准交办"));
   }
   const criteria = (resolution.acceptanceCriteria ?? []).filter(
     (item) => !isBlank(item.metric) && !isBlank(item.threshold),
   );
   if (criteria.length === 0) {
-    reasons.push("缺少可验证验收口径，不准交办");
+    reasons.push(t(lang, "Missing testable acceptance criteria; assignment is blocked", "缺少可验证验收口径，不准交办"));
   }
   if ((resolution.assignees ?? []).length === 0) {
-    reasons.push("缺少交办对象");
+    reasons.push(t(lang, "Missing assignees", "缺少交办对象"));
   }
   return reasons.length ? fail("resolution", reasons) : pass("resolution");
 }
@@ -260,17 +290,19 @@ function looksLikeEvidencePath(path: string): boolean {
 export function evaluateInquiryGate(
   inquiry: InquiryReport | null | undefined,
   tenthMan: TenthManReport | null | undefined,
+  locale: Locale | string = "en",
 ): GateResult {
+  const lang = normalizeLocale(locale);
   if (!inquiry) {
-    return fail("inquiry", ["缺少问询报告"]);
+    return fail("inquiry", [t(lang, "Missing inquiry report", "缺少问询报告")]);
   }
   const reasons: string[] = [];
   const paths = (inquiry.evidencePaths ?? []).filter(looksLikeEvidencePath);
   if (paths.length === 0) {
-    reasons.push("缺少真实证据路径，不准结案");
+    reasons.push(t(lang, "Missing real evidence path; closure is blocked", "缺少真实证据路径，不准结案"));
   }
   if (!tenthMan) {
-    reasons.push("结案时找不到第十人报告，无法核对风险项");
+    reasons.push(t(lang, "Tenth Man report is missing at closure", "结案时找不到第十人报告，无法核对风险项"));
   } else {
     const required = collectChallengeIds(tenthMan);
     const checks = new Map(
@@ -279,15 +311,15 @@ export function evaluateInquiryGate(
     for (const id of required) {
       const check = checks.get(id);
       if (!check || isBlank(check.response)) {
-        reasons.push(`未逐条回应第十人风险项 ${id}`);
+        reasons.push(t(lang, `Tenth Man risk ${id} was not answered`, `未逐条回应第十人风险项 ${id}`));
       }
     }
   }
   if ((inquiry.criteriaChecks ?? []).length === 0) {
-    reasons.push("未对照验收口径逐项核验");
+    reasons.push(t(lang, "Acceptance criteria were not checked item by item", "未对照验收口径逐项核验"));
   }
   if (inquiry.verdict !== "pass") {
-    reasons.push("问询结论未通过，不准结案");
+    reasons.push(t(lang, "Inquiry verdict did not pass; closure is blocked", "问询结论未通过，不准结案"));
   }
   return reasons.length ? fail("inquiry", reasons) : pass("inquiry");
 }

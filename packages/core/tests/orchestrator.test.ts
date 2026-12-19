@@ -7,6 +7,7 @@ import type { ResearchDraft } from "../src/types";
 describe("Demo Provider 端到端与费用账本", () => {
   test("零配置跑通完整五节点流转并汇总费用", async () => {
     const store = new MemoryCouncilStore();
+    await store.seedLibraryIfEmpty();
     const issue = newIssueRecord({
       id: "demo-pass",
       title: "核心结算链路是否迁到事件驱动架构",

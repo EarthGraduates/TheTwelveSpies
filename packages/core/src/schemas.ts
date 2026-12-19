@@ -59,6 +59,41 @@ export const majorityReportSchema = z.object({
   majorityOpinion: z.string().min(1),
   acceptedItems: z.array(z.string()),
   vetoItems: z.array(z.string()),
+  libraryHits: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        category: z.enum([
+          "physics",
+          "chemistry",
+          "physiology_medicine",
+          "literature",
+          "peace",
+          "economics",
+        ]),
+        sourceLevel: sourceLevelSchema,
+        sourceUrl: z.string().optional(),
+      }),
+    )
+    .optional(),
+  librarySaved: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        category: z.enum([
+          "physics",
+          "chemistry",
+          "physiology_medicine",
+          "literature",
+          "peace",
+          "economics",
+        ]),
+        action: z.enum(["created", "updated"]),
+      }),
+    )
+    .optional(),
 });
 
 export const tenthManReportSchema = z.object({
@@ -155,4 +190,17 @@ export const roleAclSchema = z.object({
   allowedTools: z.array(
     z.enum(["web_search", "native_search", "calculator", "read_evidence"]),
   ),
+  libraryPermission: z.enum(["none", "read", "write"]).optional(),
+  libraryCategories: z
+    .array(
+      z.enum([
+        "physics",
+        "chemistry",
+        "physiology_medicine",
+        "literature",
+        "peace",
+        "economics",
+      ]),
+    )
+    .optional(),
 });

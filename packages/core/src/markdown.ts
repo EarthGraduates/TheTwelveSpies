@@ -1,3 +1,4 @@
+import { normalizeLocale, type Locale } from "./locale";
 import type {
   InquiryReport,
   IssueCard,
@@ -6,142 +7,166 @@ import type {
   TenthManReport,
 } from "./types";
 
-export function issueCardMarkdown(card: IssueCard): string {
+export function issueCardMarkdown(card: IssueCard, locale: Locale | string = "en"): string {
+  const zh = normalizeLocale(locale) === "zh-CN";
   return [
-    `# 议题卡：${card.title}`,
+    zh ? `# 议题卡：${card.title}` : `# Issue card: ${card.title}`,
     "",
-    `## 目标`,
+    zh ? `## 目标` : `## Goal`,
     card.goal,
     "",
-    `## 口径边界`,
-    card.scopeBoundary || "（缺失）",
+    zh ? `## 口径边界` : `## Scope boundary`,
+    card.scopeBoundary || (zh ? "（缺失）" : "(missing)"),
     "",
-    `## 明确不做`,
-    ...(card.outOfScope.length ? card.outOfScope.map((item) => `- ${item}`) : ["- （无）"]),
+    zh ? `## 明确不做` : `## Out of scope`,
+    ...(card.outOfScope.length ? card.outOfScope.map((item) => `- ${item}`) : [zh ? "- （无）" : "- (none)"]),
     "",
-    `## 企业目标对齐`,
+    zh ? `## 企业目标对齐` : `## Enterprise alignment`,
     card.enterpriseAlignment,
     "",
-    `## 可证伪假设`,
+    zh ? `## 可证伪假设` : `## Falsifiable hypotheses`,
     ...card.hypotheses.map(
-      (item) => `- **${item.id}** ${item.statement}  \n  证伪条件：${item.falsifyIf || "（缺失）"}`,
+      (item) =>
+        `- **${item.id}** ${item.statement}  \n  ${zh ? "证伪条件" : "Falsify if"}: ${item.falsifyIf || (zh ? "（缺失）" : "(missing)")}`,
     ),
     "",
-    `## 原始需求`,
+    zh ? `## 原始需求` : `## Raw demand`,
     card.rawDemand,
     "",
   ].join("\n");
 }
 
-export function majorityReportMarkdown(report: MajorityReport): string {
+export function majorityReportMarkdown(report: MajorityReport, locale: Locale | string = "en"): string {
+  const zh = normalizeLocale(locale) === "zh-CN";
   return [
-    `# 多数派调研报告`,
+    zh ? `# 多数派调研报告` : `# Majority research report`,
     "",
     report.summary,
     "",
-    `## 关键事实`,
+    zh ? `## 关键事实` : `## Key facts`,
     ...report.keyFacts.map(
       (fact) =>
-        `- **${fact.id}** [${fact.status}] ${fact.statement}  \n  信源：${fact.sourceIds.join(", ")} ｜ 独立出版方：${fact.independentPublishers.join("、")}`,
+        `- **${fact.id}** [${fact.status}] ${fact.statement}  \n  ${zh ? "信源" : "Sources"}: ${fact.sourceIds.join(", ")} | ${zh ? "独立出版方" : "Independent publishers"}: ${fact.independentPublishers.join(", ")}`,
     ),
     "",
-    `## 关键结论`,
+    zh ? `## 关键结论` : `## Key conclusions`,
     ...report.keyConclusions.map(
       (item) =>
-        `- **${item.id}** ${item.statement}  \n  最高信源：${item.highestSourceLevel}${item.pendingVerification ? " ｜ 待核实" : ""}`,
+        `- **${item.id}** ${item.statement}  \n  ${zh ? "最高信源" : "Highest source"}: ${item.highestSourceLevel}${item.pendingVerification ? (zh ? " ｜ 待核实" : " | pending") : ""}`,
     ),
     "",
-    `## 信源明细`,
+    zh ? `## 信源明细` : `## Source details`,
     ...report.sources.map(
       (source) =>
-        `- **${source.level}** ${source.title} ｜ ${source.publisher}${source.url ? ` ｜ ${source.url}` : ""}`,
+        `- **${source.level}** ${source.title} | ${source.publisher}${source.url ? ` | ${source.url}` : ""}`,
     ),
     "",
-    `## 未查实边界`,
+    zh ? `## 未查实边界` : `## Unverified boundaries`,
     ...report.unverifiedBoundaries.map((item) => `- ${item}`),
     "",
-    `## 多数派意见`,
+    zh ? `## 多数派意见` : `## Majority opinion`,
     report.majorityOpinion,
     "",
-    `## 采纳项`,
+    zh ? `## 采纳项` : `## Accepted items`,
     ...report.acceptedItems.map((item) => `- ${item}`),
     "",
-    `## 否决项`,
+    zh ? `## 否决项` : `## Veto items`,
     ...report.vetoItems.map((item) => `- ${item}`),
+    "",
+    zh ? `## 资料库优先命中` : `## Library hits`,
+    ...((report.libraryHits ?? []).length
+      ? (report.libraryHits ?? []).map(
+          (item) =>
+            `- ${item.title} | ${item.category} | ${item.sourceLevel}${item.sourceUrl ? ` | ${item.sourceUrl}` : ""}`,
+        )
+      : [zh ? "- （无）" : "- (none)"]),
+    "",
+    zh ? `## 本次入库` : `## Saved to library`,
+    ...((report.librarySaved ?? []).length
+      ? (report.librarySaved ?? []).map(
+          (item) =>
+            `- ${item.action === "created" ? (zh ? "新建" : "created") : zh ? "更新" : "updated"} ${item.title} | ${item.category}`,
+        )
+      : [zh ? "- （无）" : "- (none)"]),
     "",
   ].join("\n");
 }
 
-export function tenthManMarkdown(report: TenthManReport): string {
+export function tenthManMarkdown(report: TenthManReport, locale: Locale | string = "en"): string {
+  const zh = normalizeLocale(locale) === "zh-CN";
   return [
-    `# 第十人独立反向验证报告`,
+    zh ? `# 第十人独立反向验证报告` : `# Tenth Man independent reverse-verification report`,
     "",
     report.overallDissent,
     "",
-    `## 对多数派一致认可的挑战`,
+    zh ? `## 对多数派一致认可的挑战` : `## Challenges to majority consensus`,
     ...report.challengesToConsensus.map(
-      (item) => `- **${item.id}** [${item.severity}] ${item.target}：${item.argument}`,
+      (item) => `- **${item.id}** [${item.severity}] ${item.target}: ${item.argument}`,
     ),
     "",
-    `## 对多数派否决项的反查`,
+    zh ? `## 对多数派否决项的反查` : `## Recheck of majority vetoes`,
     ...report.challengesToVetoes.map(
-      (item) => `- **${item.id}** 否决「${item.vetoItem}」：${item.missedCompromise}`,
+      (item) => `- **${item.id}** ${zh ? "否决" : "Veto"} "${item.vetoItem}": ${item.missedCompromise}`,
     ),
     "",
   ].join("\n");
 }
 
-export function resolutionMarkdown(resolution: Resolution): string {
+export function resolutionMarkdown(resolution: Resolution, locale: Locale | string = "en"): string {
+  const zh = normalizeLocale(locale) === "zh-CN";
   return [
-    `# 可执行决议`,
+    zh ? `# 可执行决议` : `# Executable resolution`,
     "",
-    `## 结论`,
+    zh ? `## 结论` : `## Conclusion`,
     resolution.conclusion,
     "",
-    `## 要做`,
+    zh ? `## 要做` : `## Do`,
     ...resolution.doList.map((item) => `- ${item}`),
     "",
-    `## 不做清单`,
+    zh ? `## 不做清单` : `## Do-not list`,
     ...resolution.dontList.map((item) => `- ${item}`),
     "",
-    `## 未查实边界`,
+    zh ? `## 未查实边界` : `## Unverified boundaries`,
     ...resolution.unverifiedBoundaries.map((item) => `- ${item}`),
     "",
-    `## 可检验验收口径`,
+    zh ? `## 可检验验收口径` : `## Testable acceptance criteria`,
     ...resolution.acceptanceCriteria.map(
-      (item) => `- **${item.id}** ${item.metric}：${item.threshold}`,
+      (item) => `- **${item.id}** ${item.metric}: ${item.threshold}`,
     ),
     "",
-    `## 交办`,
-    ...resolution.assignees.map((item) => `- ${item.owner}：${item.task}`),
+    zh ? `## 交办` : `## Assignees`,
+    ...resolution.assignees.map((item) => `- ${item.owner}: ${item.task}`),
     "",
-    `## 定量推演`,
+    zh ? `## 定量推演` : `## Quantitative notes`,
     resolution.quantitativeNotes,
     "",
   ].join("\n");
 }
 
-export function inquiryMarkdown(report: InquiryReport): string {
+export function inquiryMarkdown(report: InquiryReport, locale: Locale | string = "en"): string {
+  const zh = normalizeLocale(locale) === "zh-CN";
   return [
-    `# 议会问询报告`,
+    zh ? `# 议会问询报告` : `# Council inquiry report`,
     "",
-    `结论：${report.verdict === "pass" ? "通过，建议结案" : "未通过"}`,
+    zh
+      ? `结论：${report.verdict === "pass" ? "通过，建议结案" : "未通过"}`
+      : `Verdict: ${report.verdict === "pass" ? "pass, recommend closure" : "fail"}`,
     "",
     report.notes,
     "",
-    `## 证据路径`,
+    zh ? `## 证据路径` : `## Evidence paths`,
     ...report.evidencePaths.map((item) => `- ${item}`),
     "",
-    `## 验收核验`,
+    zh ? `## 验收核验` : `## Acceptance checks`,
     ...report.criteriaChecks.map(
       (item) =>
-        `- **${item.id}** ${item.target}：${item.passed ? "通过" : "未通过"} ｜ ${item.evidencePath} ｜ ${item.notes}`,
+        `- **${item.id}** ${item.target}: ${item.passed ? (zh ? "通过" : "pass") : zh ? "未通过" : "fail"} | ${item.evidencePath} | ${item.notes}`,
     ),
     "",
-    `## 第十人风险复核`,
+    zh ? `## 第十人风险复核` : `## Tenth Man risk review`,
     ...report.tenthManRiskChecks.map(
       (item) =>
-        `- **${item.challengeId}** ${item.stillPresent ? "风险仍在" : "已关闭"}：${item.response}`,
+        `- **${item.challengeId}** ${item.stillPresent ? (zh ? "风险仍在" : "still present") : zh ? "已关闭" : "closed"}: ${item.response}`,
     ),
     "",
   ].join("\n");

@@ -45,10 +45,36 @@ export interface RoleModel {
   enableNativeSearch: boolean;
 }
 
+export type NobelCategory =
+  | "physics"
+  | "chemistry"
+  | "physiology_medicine"
+  | "literature"
+  | "peace"
+  | "economics";
+
 export interface RoleAcl {
   role: RoleId;
   readableArtifacts: string[];
   allowedTools: string[];
+  libraryPermission: "none" | "read" | "write";
+  libraryCategories: NobelCategory[];
+}
+
+export interface LibraryEntry {
+  id: string;
+  title: string;
+  category: NobelCategory;
+  tags: string[];
+  summary: string;
+  body: string;
+  sourceLevel: string;
+  sourceUrl?: string;
+  verificationStatus: string;
+  sourceIssueId?: string;
+  sourceNode?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface IssueDetail {
@@ -78,10 +104,10 @@ export const api = {
       ledger: { inputTokens: number; outputTokens: number; estimatedCostUsd: number };
     }>("/api/issues"),
   getIssue: (id: string) => request<IssueDetail>(`/api/issues/${id}`),
-  createIssue: (title: string, rawDemand: string, demoFault = "none") =>
+  createIssue: (title: string, rawDemand: string, demoFault = "none", locale = "en") =>
     request<{ issue: Issue }>("/api/issues", {
       method: "POST",
-      body: JSON.stringify({ title, rawDemand, demoFault }),
+      body: JSON.stringify({ title, rawDemand, demoFault, locale }),
     }),
   runCurrent: (id: string) =>
     request(`/api/issues/${id}/run`, { method: "POST" }),
@@ -104,4 +130,26 @@ export const api = {
   getConfig: () => request<{ models: RoleModel[]; acls: RoleAcl[]; settings: Record<string, string> }>("/api/config"),
   saveConfig: (body: unknown) =>
     request("/api/config", { method: "PUT", body: JSON.stringify(body) }),
+  listLibrary: (params?: { category?: string; q?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.category) search.set("category", params.category);
+    if (params?.q) search.set("q", params.q);
+    const suffix = search.toString() ? `?${search}` : "";
+    return request<{
+      entries: LibraryEntry[];
+      counts: Record<NobelCategory, number>;
+    }>(`/api/library${suffix}`);
+  },
+  createLibrary: (body: Partial<LibraryEntry>) =>
+    request<{ entry: LibraryEntry }>("/api/library", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateLibrary: (id: string, body: Partial<LibraryEntry>) =>
+    request<{ entry: LibraryEntry }>(`/api/library/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  deleteLibrary: (id: string) =>
+    request(`/api/library/${id}`, { method: "DELETE" }),
 };

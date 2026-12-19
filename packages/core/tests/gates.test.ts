@@ -15,16 +15,16 @@ import {
   evaluateTenthManGate,
 } from "../src/gates";
 
-describe("五道确定性硬门槛", () => {
-  test("立项门：完整议题卡通过", () => {
-    const result = evaluateInitiationGate(buildDemoIssueCard("需求", "none"));
+describe("Five deterministic gates", () => {
+  test("initiation gate passes a complete issue card", () => {
+    const result = evaluateInitiationGate(buildDemoIssueCard("demand", "none"));
     expect(result.verdict).toBe("pass");
   });
 
-  test("立项门：缺少口径边界或可证伪假设被拦截", () => {
-    const result = evaluateInitiationGate(buildDemoIssueCard("需求", "initiation"));
+  test("initiation gate blocks a missing scope boundary or hypotheses", () => {
+    const result = evaluateInitiationGate(buildDemoIssueCard("demand", "initiation"));
     expect(result.verdict).toBe("fail");
-    expect(result.reasons.join("")).toContain("口径边界");
+    expect(result.reasons.join("")).toContain("scope boundary");
   });
 
   test("证据门：交叉验证充分则通过", () => {
@@ -60,7 +60,7 @@ describe("五道确定性硬门槛", () => {
   test("决议门：缺少不做清单/未查实边界/验收口径被拦截", () => {
     const result = evaluateResolutionGate(buildDemoResolution("resolution"));
     expect(result.verdict).toBe("fail");
-    expect(result.reasons.join("")).toContain("不做清单");
+    expect(result.reasons.join("")).toContain("do-not list");
   });
 
   test("问询门：证据路径与第十人风险复核齐全则通过", () => {

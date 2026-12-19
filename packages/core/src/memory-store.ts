@@ -1,22 +1,27 @@
-import { DEFAULT_ROLE_ACLS } from "./acl";
+import { DEFAULT_ROLE_ACLS, normalizeAcl } from "./acl";
+import { seedLibraryEntries } from "./library";
 import { defaultProviderSettings, defaultRoleModels } from "./model-router";
 import { createInitialSnapshot, type WorkflowSnapshot } from "./state-machine";
 import type {
   ArtifactKind,
   GateResult,
   IssueStatus,
+  LibraryEntry,
+  NobelCategory,
   ProviderSettings,
   RoleAcl,
   RoleId,
   RoleModelConfig,
   TokenUsage,
 } from "./types";
+import { DEFAULT_LOCALE, normalizeLocale, type Locale } from "./locale";
 
 export interface IssueRecord {
   id: string;
   title: string;
   rawDemand: string;
   demoFault: string;
+  locale: Locale;
   status: IssueStatus;
   currentNode: RoleId;
   nodeStatuses: WorkflowSnapshot["nodeStatuses"];
@@ -66,6 +71,10 @@ export interface CouncilStore {
   saveRoleAcls(acls: RoleAcl[]): Promise<void>;
   getProviderSettings(): Promise<ProviderSettings>;
   saveProviderSettings(settings: ProviderSettings): Promise<void>;
+  listLibrary(filter?: { category?: NobelCategory; q?: string }): Promise<LibraryEntry[]>;
+  getLibraryEntry(id: string): Promise<LibraryEntry | null>;
+  saveLibraryEntry(entry: LibraryEntry): Promise<void>;
+  deleteLibraryEntry(id: string): Promise<void>;
 }
 
 export class MemoryCouncilStore implements CouncilStore {
@@ -76,6 +85,7 @@ export class MemoryCouncilStore implements CouncilStore {
   roleModels = defaultRoleModels();
   roleAcls = Object.values(DEFAULT_ROLE_ACLS);
   settings = defaultProviderSettings();
+  library = new Map<string, LibraryEntry>();
 
   async listIssues() {
     return [...this.issues.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -117,10 +127,40 @@ export class MemoryCouncilStore implements CouncilStore {
     this.roleModels = models;
   }
   async getRoleAcls() {
-    return this.roleAcls;
+    return this.roleAcls.map((item) => normalizeAcl(item));
   }
   async saveRoleAcls(acls: RoleAcl[]) {
-    this.roleAcls = acls;
+    this.roleAcls = acls.map((item) => normalizeAcl(item));
+  }
+  async listLibrary(filter?: { category?: NobelCategory; q?: string }) {
+    let entries = [...this.library.values()];
+    if (filter?.category) {
+      entries = entries.filter((item) => item.category === filter.category);
+    }
+    if (filter?.q) {
+      const q = filter.q.toLowerCase();
+      entries = entries.filter((item) =>
+        `${item.title} ${item.summary} ${item.body} ${item.tags.join(" ")}`
+          .toLowerCase()
+          .includes(q),
+      );
+    }
+    return entries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  async getLibraryEntry(id: string) {
+    return this.library.get(id) ?? null;
+  }
+  async saveLibraryEntry(entry: LibraryEntry) {
+    this.library.set(entry.id, entry);
+  }
+  async deleteLibraryEntry(id: string) {
+    this.library.delete(id);
+  }
+  async seedLibraryIfEmpty(locale: Locale = DEFAULT_LOCALE) {
+    if (this.library.size > 0) return;
+    for (const entry of seedLibraryEntries(undefined, locale)) {
+      this.library.set(entry.id, entry);
+    }
   }
   async getProviderSettings() {
     return this.settings;
@@ -135,6 +175,7 @@ export function newIssueRecord(input: {
   title: string;
   rawDemand: string;
   demoFault?: string;
+  locale?: string;
 }): IssueRecord {
   const snapshot = createInitialSnapshot();
   const now = new Date().toISOString();
@@ -143,6 +184,7 @@ export function newIssueRecord(input: {
     title: input.title,
     rawDemand: input.rawDemand,
     demoFault: input.demoFault ?? "none",
+    locale: normalizeLocale(input.locale),
     status: snapshot.status,
     currentNode: snapshot.currentNode,
     nodeStatuses: snapshot.nodeStatuses,

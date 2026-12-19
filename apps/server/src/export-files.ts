@@ -1,3 +1,8 @@
+import {
+  libraryEntryMarkdown,
+  NOBEL_CATEGORIES,
+  type LibraryEntry,
+} from "@tts/core";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_DIR } from "./paths";
@@ -11,6 +16,28 @@ export async function persistIssueFiles(
   mkdirSync(join(dir, "evidence"), { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     writeFileSync(join(dir, name), content, "utf8");
+  }
+}
+
+export async function persistLibraryFiles(entries: LibraryEntry[]) {
+  for (const category of NOBEL_CATEGORIES) {
+    mkdirSync(join(DATA_DIR, "library", category), { recursive: true });
+  }
+  const byCategory: Record<string, LibraryEntry[]> = {};
+  for (const category of NOBEL_CATEGORIES) byCategory[category] = [];
+  for (const entry of entries) {
+    const dir = join(DATA_DIR, "library", entry.category);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${entry.id}.json`), JSON.stringify(entry, null, 2), "utf8");
+    writeFileSync(join(dir, `${entry.id}.md`), libraryEntryMarkdown(entry), "utf8");
+    byCategory[entry.category]?.push(entry);
+  }
+  for (const category of NOBEL_CATEGORIES) {
+    writeFileSync(
+      join(DATA_DIR, "library", category, "index.json"),
+      JSON.stringify(byCategory[category], null, 2),
+      "utf8",
+    );
   }
 }
 

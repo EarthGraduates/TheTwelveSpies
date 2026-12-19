@@ -9,6 +9,7 @@ export const issues = sqliteTable("issues", {
   title: text("title").notNull(),
   rawDemand: text("raw_demand").notNull(),
   demoFault: text("demo_fault").notNull(),
+  locale: text("locale").notNull().default("en"),
   status: text("status").notNull(),
   currentNode: text("current_node").notNull(),
   nodeStatuses: text("node_statuses").notNull(),
@@ -50,6 +51,22 @@ export const kv = sqliteTable("kv", {
   value: text("value").notNull(),
 });
 
+export const libraryEntries = sqliteTable("library_entries", {
+  id: text("id").primaryKey(),
+  title: text("title").notNull(),
+  category: text("category").notNull(),
+  tags: text("tags").notNull(),
+  summary: text("summary").notNull(),
+  body: text("body").notNull(),
+  sourceLevel: text("source_level").notNull(),
+  sourceUrl: text("source_url"),
+  verificationStatus: text("verification_status").notNull(),
+  sourceIssueId: text("source_issue_id"),
+  sourceNode: text("source_node"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export function openDatabase(filePath: string) {
   mkdirSync(dirname(filePath), { recursive: true });
   const sqlite = new Database(filePath);
@@ -60,6 +77,7 @@ export function openDatabase(filePath: string) {
       title TEXT NOT NULL,
       raw_demand TEXT NOT NULL,
       demo_fault TEXT NOT NULL,
+      locale TEXT NOT NULL DEFAULT 'en',
       status TEXT NOT NULL,
       current_node TEXT NOT NULL,
       node_statuses TEXT NOT NULL,
@@ -97,7 +115,28 @@ export function openDatabase(filePath: string) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS library_entries (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      tags TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      body TEXT NOT NULL,
+      source_level TEXT NOT NULL,
+      source_url TEXT,
+      verification_status TEXT NOT NULL,
+      source_issue_id TEXT,
+      source_node TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS library_category_idx ON library_entries(category);
   `);
+  try {
+    sqlite.exec("ALTER TABLE issues ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
+  } catch {
+    // Column already exists on upgraded databases.
+  }
   const db = drizzle({ client: sqlite });
   return { sqlite, db };
 }

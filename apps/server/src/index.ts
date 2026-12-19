@@ -4,18 +4,21 @@ import {
   summarizeLedger,
   type CouncilResponse,
   type DeliveryEvidence,
+  type LibraryEntry,
+  type NobelCategory,
   type ProviderSettings,
   type RoleAcl,
   type RoleId,
   type RoleModelConfig,
 } from "@tts/core";
+import { NOBEL_CATEGORIES } from "@tts/core";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase } from "./db";
-import { persistIssueFiles, writeDemoEvidence } from "./export-files";
+import { persistIssueFiles, persistLibraryFiles, writeDemoEvidence } from "./export-files";
 import { DB_PATH, WEB_DIST } from "./paths";
 import { seedIfEmpty } from "./seed";
 import { SqliteCouncilStore } from "./sqlite-store";
@@ -35,6 +38,7 @@ function publish(issueId: string, event: unknown) {
 const orchestrator = new CouncilOrchestrator({
   store,
   persistFiles: persistIssueFiles,
+  persistLibrary: persistLibraryFiles,
   onEvent: (event) => publish(event.issueId, event),
 });
 
@@ -59,12 +63,15 @@ app.post("/api/issues", async (c) => {
     title: string;
     rawDemand: string;
     demoFault?: string;
+    locale?: string;
   }>();
+  const settings = await store.getProviderSettings();
   const issue = newIssueRecord({
     id: crypto.randomUUID(),
     title: body.title,
     rawDemand: body.rawDemand,
     demoFault: body.demoFault ?? "none",
+    locale: body.locale ?? settings.locale ?? "en",
   });
   await store.saveIssue(issue);
   await store.saveArtifact({
@@ -80,7 +87,7 @@ app.post("/api/issues", async (c) => {
 app.get("/api/issues/:id", async (c) => {
   const id = c.req.param("id");
   const issue = await store.getIssue(id);
-  if (!issue) return c.json({ error: "议题不存在" }, 404);
+  if (!issue) return c.json({ error: "Issue not found" }, 404);
   const artifacts = await store.getArtifacts(id);
   const gates = await store.listGateLogs(id);
   const ledger = await store.listLedger(id);
@@ -211,6 +218,87 @@ app.put("/api/config", async (c) => {
   return c.json({ ok: true });
 });
 
+app.get("/api/library", async (c) => {
+  const category = c.req.query("category") as NobelCategory | undefined;
+  const q = c.req.query("q") ?? undefined;
+  const entries = await store.listLibrary({
+    category: category && NOBEL_CATEGORIES.includes(category) ? category : undefined,
+    q,
+  });
+  const counts = Object.fromEntries(
+    NOBEL_CATEGORIES.map((item) => [item, 0]),
+  ) as Record<NobelCategory, number>;
+  for (const entry of await store.listLibrary()) {
+    counts[entry.category] += 1;
+  }
+  return c.json({ entries, counts, categories: NOBEL_CATEGORIES });
+});
+
+app.get("/api/library/:id", async (c) => {
+  const entry = await store.getLibraryEntry(c.req.param("id"));
+  if (!entry) return c.json({ error: "Library entry not found" }, 404);
+  return c.json({ entry });
+});
+
+app.post("/api/library", async (c) => {
+  const body = await c.req.json<Partial<LibraryEntry>>();
+  if (!body.title || !body.category || !NOBEL_CATEGORIES.includes(body.category)) {
+    return c.json({ error: "Title and Nobel category are required" }, 400);
+  }
+  const now = new Date().toISOString();
+  const entry: LibraryEntry = {
+    id: body.id || crypto.randomUUID(),
+    title: body.title,
+    category: body.category,
+    tags: body.tags ?? [body.category],
+    summary: body.summary ?? "",
+    body: body.body ?? "",
+    sourceLevel: body.sourceLevel ?? "L3",
+    sourceUrl: body.sourceUrl,
+    verificationStatus: body.verificationStatus ?? "pending",
+    sourceIssueId: body.sourceIssueId,
+    sourceNode: body.sourceNode ?? "manual",
+    createdAt: now,
+    updatedAt: now,
+  };
+  await store.saveLibraryEntry(entry);
+  await persistLibraryFiles(await store.listLibrary());
+  return c.json({ entry });
+});
+
+app.put("/api/library/:id", async (c) => {
+  const current = await store.getLibraryEntry(c.req.param("id"));
+  if (!current) return c.json({ error: "Library entry not found" }, 404);
+  const body = await c.req.json<Partial<LibraryEntry>>();
+  const entry: LibraryEntry = {
+    ...current,
+    ...body,
+    id: current.id,
+    createdAt: current.createdAt,
+    updatedAt: new Date().toISOString(),
+  };
+  await store.saveLibraryEntry(entry);
+  await persistLibraryFiles(await store.listLibrary());
+  return c.json({ entry });
+});
+
+app.delete("/api/library/:id", async (c) => {
+  await store.deleteLibraryEntry(c.req.param("id"));
+  await persistLibraryFiles(await store.listLibrary());
+  return c.json({ ok: true });
+});
+
+app.get("/api/issues/:id/library-activity", async (c) => {
+  const artifacts = await store.getArtifacts(c.req.param("id"));
+  const report = artifacts.find((item) => item.kind === "majority_report")?.payload as
+    | { libraryHits?: unknown; librarySaved?: unknown }
+    | undefined;
+  return c.json({
+    libraryHits: report?.libraryHits ?? [],
+    librarySaved: report?.librarySaved ?? [],
+  });
+});
+
 app.get("/api/ledger", async (c) => {
   const ledger = await store.listLedger();
   return c.json({
@@ -241,7 +329,7 @@ app.get("/*", (c) => {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     });
   }
-  return c.text("前端尚未构建。开发时请运行 bun run dev:web", 404);
+  return c.text("Frontend is not built yet. In development, run bun run dev:web", 404);
 });
 
 function maskSettings(settings: ProviderSettings) {
@@ -273,7 +361,7 @@ function mergeSecrets(current: ProviderSettings, next: ProviderSettings): Provid
 }
 
 const port = Number(process.env.PORT ?? 8787);
-console.log(`TheTwelveSpies 议会服务已启动 http://127.0.0.1:${port}`);
+console.log(`TheTwelveSpies council server started at http://127.0.0.1:${port}`);
 
 export default {
   port,
