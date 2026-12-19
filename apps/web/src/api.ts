@@ -85,6 +85,17 @@ export interface LibraryEntry {
   humanLocked?: boolean;
 }
 
+export interface Ground {
+  id: string;
+  kind: string;
+  workId?: string;
+  revisionId?: string;
+  url?: string;
+  sourceLevel?: string;
+  artifactPath?: string;
+  note: string;
+}
+
 export interface IssueDetail {
   issue: Issue;
   artifacts: Artifact[];

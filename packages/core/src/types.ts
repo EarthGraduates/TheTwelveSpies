@@ -96,6 +96,7 @@ export type NodeRunStatus =
 export type GateId =
   | "initiation"
   | "evidence"
+  | "grounds"
   | "tenth_man"
   | "resolution"
   | "inquiry";
@@ -117,6 +118,19 @@ export interface Hypothesis {
   falsifyIf: string;
 }
 
+export type GroundKind = "library" | "source" | "artifact";
+
+export interface Ground {
+  id: string;
+  kind: GroundKind;
+  workId?: string;
+  revisionId?: string;
+  url?: string;
+  sourceLevel?: SourceLevel;
+  artifactPath?: string;
+  note: string;
+}
+
 export interface IssueCard {
   title: string;
   goal: string;
@@ -125,6 +139,7 @@ export interface IssueCard {
   enterpriseAlignment: string;
   hypotheses: Hypothesis[];
   rawDemand: string;
+  grounds?: Ground[];
 }
 
 export interface ResearchDraft {
@@ -176,6 +191,7 @@ export interface MajorityReport {
   vetoItems: string[];
   libraryHits?: LibraryHitRef[];
   librarySaved?: LibrarySavedRef[];
+  grounds?: Ground[];
 }
 
 export interface LibraryEntry {
@@ -226,6 +242,7 @@ export interface TenthManReport {
   challengesToConsensus: TenthManChallenge[];
   challengesToVetoes: TenthManVetoChallenge[];
   overallDissent: string;
+  grounds?: Ground[];
 }
 
 export interface CouncilResponse {
@@ -254,6 +271,7 @@ export interface Resolution {
   assignees: Assignee[];
   quantitativeNotes: string;
   citedLibraryIds?: string[];
+  grounds?: Ground[];
 }
 
 export interface DeliveryEvidence {
@@ -282,6 +300,7 @@ export interface InquiryReport {
   tenthManRiskChecks: TenthManRiskCheck[];
   verdict: "pass" | "fail";
   notes: string;
+  grounds?: Ground[];
 }
 
 export interface RoleAcl {
@@ -385,6 +404,7 @@ export const GATE_LABELS: Record<GateId, string> = {
   tenth_man: "Tenth Man gate",
   resolution: "Resolution gate",
   inquiry: "Inquiry gate",
+  grounds: "Grounds gate",
 };
 
 export const GATE_LABELS_ZH: Record<GateId, string> = {
@@ -393,4 +413,5 @@ export const GATE_LABELS_ZH: Record<GateId, string> = {
   tenth_man: "第十人门",
   resolution: "决议门",
   inquiry: "问询门",
+  grounds: "依据门",
 };

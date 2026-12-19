@@ -272,6 +272,23 @@ export function evaluateResolutionGate(
   if ((resolution.assignees ?? []).length === 0) {
     reasons.push(t(lang, "Missing assignees", "缺少交办对象"));
   }
+  const charterBlob = [
+    resolution.conclusion,
+    ...(resolution.doList ?? []),
+    resolution.quantitativeNotes,
+  ].join("\n");
+  if (
+    /silent(ly)? (alter|overwrite|breach|override)/i.test(charterBlob) &&
+    !/article iii|Article III|第三条/i.test(charterBlob)
+  ) {
+    reasons.push(
+      t(
+        lang,
+        "Resolution proposes a silent breach, which T0 Charter Article II/IV forbids without Article III procedure",
+        "决议提出静默违约，违反 T0 宪章第二、四条，且未履行第三条程序",
+      ),
+    );
+  }
   const blob = [
     resolution.conclusion,
     ...(resolution.doList ?? []),

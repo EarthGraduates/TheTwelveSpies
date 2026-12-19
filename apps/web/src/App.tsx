@@ -490,6 +490,10 @@ function NodeDrawer({
               <pre className="mt-2 whitespace-pre-wrap text-[11px] text-[var(--muted)]">
                 {artifact.markdown || JSON.stringify(artifact.payload, null, 2)}
               </pre>
+              <GroundsView
+                grounds={(artifact.payload as { grounds?: import("./api").Ground[] })?.grounds}
+                t={t}
+              />
             </details>
           ))
         )}
@@ -548,7 +552,7 @@ function NodeDrawer({
           gates.map((gate) => (
             <div key={gate.id} className="mb-2 rounded border border-[var(--line)] p-2 text-xs">
               <div className={statusColor(gate.result.verdict === "pass" ? "passed" : "blocked")}>
-                {gate.result.gate} · {gate.result.verdict}
+                {gate.result.gate === "grounds" ? t("groundsGate") : gate.result.gate} · {gate.result.verdict}
               </div>
               {gate.result.reasons.map((reason) => (
                 <div key={reason} className="text-[var(--muted)]">
@@ -580,6 +584,12 @@ function NodeDrawer({
           <pre className="whitespace-pre-wrap rounded border border-[var(--line)] p-2 text-[11px]">
             {resolution.markdown}
           </pre>
+          <div className="mt-3">
+            <GroundsView
+              grounds={(resolution.payload as { grounds?: import("./api").Ground[] })?.grounds}
+              t={t}
+            />
+          </div>
         </section>
       ) : null}
 
@@ -799,6 +809,47 @@ function artifactsForRole(role: RoleId, artifacts: Artifact[]) {
   return artifacts.filter((item) => map[role].includes(item.kind));
 }
 
+function GroundsView({
+  grounds,
+  t,
+}: {
+  grounds?: import("./api").Ground[];
+  t: (key: string) => string;
+}) {
+  return (
+    <section className="mb-4">
+      <h3 className="mb-2 text-sm text-[var(--brass)]">{t("grounds")}</h3>
+      {!grounds || grounds.length === 0 ? (
+        <div className="text-xs text-[var(--muted)]">{t("noGrounds")}</div>
+      ) : (
+        <div className="space-y-2">
+          {grounds.map((ground) => (
+            <div key={ground.id} className="rounded border border-[var(--line)] p-2 text-xs">
+              <div>
+                {ground.id} · {ground.kind}
+                {ground.sourceLevel ? ` · ${ground.sourceLevel}` : ""}
+              </div>
+              {ground.workId ? (
+                <div>
+                  {ground.workId}
+                  {ground.revisionId ? ` / ${ground.revisionId}` : ""}
+                </div>
+              ) : null}
+              {ground.url ? (
+                <a className="text-[var(--brass)] underline" href={ground.url} target="_blank" rel="noreferrer">
+                  {ground.url}
+                </a>
+              ) : null}
+              {ground.artifactPath ? <div>{ground.artifactPath}</div> : null}
+              <div className="text-[var(--muted)]">{ground.note}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function LibraryPage({ locale }: { locale: Locale }) {
   const t = (key: string) => translate(locale, key);
   const [category, setCategory] = useState<NobelCategory | "">("");
@@ -818,7 +869,10 @@ function LibraryPage({ locale }: { locale: Locale }) {
       category: category || undefined,
       q: query || undefined,
     });
-    setEntries(data.entries);
+    const charter = data.entries.find((item) => item.id === "lib-t0-charter")
+      ? undefined
+      : (await api.listLibrary({})).entries.find((item) => item.id === "lib-t0-charter");
+    setEntries(charter ? [charter, ...data.entries] : data.entries);
     setCounts(data.counts);
     const conflictData = await api.listConflicts();
     setConflicts(conflictData.conflicts);
@@ -903,17 +957,22 @@ function LibraryPage({ locale }: { locale: Locale }) {
         </div>
         {error ? <div className="mb-3 text-sm text-[var(--fail)]">{error}</div> : null}
         <div className="grid gap-3">
-          {entries.map((entry) => (
+          {[...entries]
+            .sort((a, b) => Number(b.id === "lib-t0-charter") - Number(a.id === "lib-t0-charter"))
+            .map((entry) => (
             <button
               key={entry.id}
-              className="rounded border border-[var(--line)] p-3 text-left"
+              className={`rounded border p-3 text-left ${entry.id === "lib-t0-charter" ? "border-[var(--brass)]" : "border-[var(--line)]"}`}
               onClick={async () => {
                 setSelected(entry);
                 const detail = await api.libraryHistory(entry.id);
                 setHistory(detail.revisions);
               }}
             >
-              <div className="text-sm">{entry.title}</div>
+              <div className="text-sm">
+                {entry.id === "lib-t0-charter" ? `${t("charter")} · ` : ""}
+                {entry.title}
+              </div>
               <div className="mt-1 text-xs text-[var(--muted)]">
                 {t(entry.category)} | {entry.sourceLevel} | T{entry.authorityTier ?? "?"} | {entry.flag ?? "none"} | {entry.status ?? "active"}
               </div>

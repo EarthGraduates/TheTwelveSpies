@@ -185,6 +185,7 @@ export interface WriteInput extends WriteActor {
   claimKey?: string;
   validFrom?: string;
   validTo?: string;
+  revisionId?: string;
 }
 
 export interface WriteResult {
@@ -567,7 +568,7 @@ export class LibraryCatalog {
 
   private createWork(input: WriteInput, tags: string[], hash: string, now: string): WriteResult {
     const workId = input.workId || crypto.randomUUID();
-    const revisionId = crypto.randomUUID();
+    const revisionId = input.revisionId || crypto.randomUUID();
     const revision: LibraryRevision = {
       revisionId,
       workId,

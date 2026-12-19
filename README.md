@@ -23,7 +23,7 @@ Five role nodes:
 4. `prototype` Prototype Officer: quantitative reasoning and an executable resolution
 5. `inquiry` Inquiry Officer: recheck the resolution, acceptance criteria, and Tenth Man risks before closure
 
-Five hard gates: initiation, evidence, Tenth Man, resolution, inquiry. A failed gate blocks the next stage.
+Hard gates: initiation, evidence, grounds, Tenth Man, resolution, inquiry. A failed gate blocks the next stage. Every stage output and the final resolution must cite verifiable grounds: a library work and revision, an external L1–L4 source URL, or a concrete verification artifact.
 
 ## Nobel knowledge library
 
@@ -35,6 +35,7 @@ The library is partitioned by the six Nobel categories: `physics`, `chemistry`, 
 - The **Library** view supports category navigation, search, and manual create/edit
 - Files are exported to `data/library/<category>/` as Markdown and JSON
 - Each work has an immutable revision history. Deletes are retractions; history is never physically removed
+- The library is seeded with the cross-domain `T0` Library Charter (`lib-t0-charter`, scope `global`). It states Article I Minima Moralia, Article II negative duties, Article III procedural justice, and Article IV the inter-principle conflict rule. Restarts do not duplicate it.
 - Authority tiers `T0–T4`, scope, and general/special marks sit beside Nobel category and L1–L4 source grade
 - Conflicts raise signal flags: red for retracted/superseded/overridden, yellow for unresolved disputes, orange when a depended-on work is invalid, blue for pending proposals
 - Agent research write-back cannot overwrite a human revision; it opens a pending proposal instead

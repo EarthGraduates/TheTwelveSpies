@@ -488,40 +488,103 @@ export function generateDemoRoleOutput(
   locale: Locale | string = "en",
 ): DemoGeneration {
   if (normalizeLocale(locale) === "zh-CN") {
-    return generateDemoRoleOutputZh(role, rawDemand, issueId, fault);
+    return attachDemoGrounds(generateDemoRoleOutputZh(role, rawDemand, issueId, fault), locale);
   }
   if (role === "proposal") {
-    return {
-      artifacts: { issue_card: buildDemoIssueCard(rawDemand, fault, locale) },
-      usage: usage(820, 640),
-      model: DEMO_MODEL,
-    };
+    return attachDemoGrounds(
+      {
+        artifacts: { issue_card: buildDemoIssueCard(rawDemand, fault, locale) },
+        usage: usage(820, 640),
+        model: DEMO_MODEL,
+      },
+      locale,
+    );
   }
   if (role === "research") {
     const { draft, report } = buildDemoResearch(fault, locale);
-    return {
-      artifacts: { research_draft: draft, majority_report: report },
-      usage: usage(1460, 1180),
-      model: DEMO_MODEL,
-    };
+    return attachDemoGrounds(
+      {
+        artifacts: { research_draft: draft, majority_report: report },
+        usage: usage(1460, 1180),
+        model: DEMO_MODEL,
+      },
+      locale,
+    );
   }
   if (role === "tenth_man") {
-    return {
-      artifacts: { tenth_man_report: buildDemoTenthMan(fault, locale) },
-      usage: usage(980, 760),
-      model: DEMO_MODEL,
-    };
+    return attachDemoGrounds(
+      {
+        artifacts: { tenth_man_report: buildDemoTenthMan(fault, locale) },
+        usage: usage(980, 760),
+        model: DEMO_MODEL,
+      },
+      locale,
+    );
   }
   if (role === "prototype") {
-    return {
-      artifacts: { resolution: buildDemoResolution(fault, locale) },
-      usage: usage(1320, 1100),
-      model: DEMO_MODEL,
-    };
+    return attachDemoGrounds(
+      {
+        artifacts: { resolution: buildDemoResolution(fault, locale) },
+        usage: usage(1320, 1100),
+        model: DEMO_MODEL,
+      },
+      locale,
+    );
   }
-  return {
-    artifacts: { inquiry_report: buildDemoInquiry(issueId, fault, locale) },
-    usage: usage(1100, 840),
-    model: DEMO_MODEL,
-  };
+  return attachDemoGrounds(
+    {
+      artifacts: { inquiry_report: buildDemoInquiry(issueId, fault, locale) },
+      usage: usage(1100, 840),
+      model: DEMO_MODEL,
+    },
+    locale,
+  );
+}
+
+function demoGrounds(locale: Locale | string): import("./types").Ground[] {
+  const zh = normalizeLocale(locale) === "zh-CN";
+  return [
+    {
+      id: "G-CHARTER",
+      kind: "library",
+      workId: "lib-t0-charter",
+      revisionId: "lib-t0-charter-r0001",
+      note: zh
+        ? "T0 宪章第一条要求决议与基线事实可追溯，不得静默改写。"
+        : "T0 Charter Article I requires ratified resolutions and baseline facts to stay traceable.",
+    },
+    {
+      id: "G-L1",
+      kind: "source",
+      url: "https://example.org/economics/audit-trail",
+      sourceLevel: "L1",
+      note: zh
+        ? "L1 出处支持结算正确性优先于一次性切流。"
+        : "The L1 source supports settlement correctness over a one-shot cutover.",
+    },
+  ];
+}
+
+function attachDemoGrounds(
+  result: DemoGeneration,
+  locale: Locale | string,
+): DemoGeneration {
+  const grounds = demoGrounds(locale);
+  for (const key of [
+    "issue_card",
+    "majority_report",
+    "tenth_man_report",
+    "resolution",
+    "inquiry_report",
+  ]) {
+    const payload = result.artifacts[key];
+    if (payload && typeof payload === "object") {
+      (payload as { grounds?: unknown }).grounds = grounds;
+    }
+  }
+  const resolution = result.artifacts.resolution as { citedLibraryIds?: string[] } | undefined;
+  if (resolution) {
+    resolution.citedLibraryIds = ["lib-t0-charter"];
+  }
+  return result;
 }

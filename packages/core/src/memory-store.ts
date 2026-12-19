@@ -1,5 +1,6 @@
 import { DEFAULT_ROLE_ACLS, normalizeAcl } from "./acl";
 import { seedLibraryEntries } from "./library";
+import { ensureCharter } from "./charter";
 import { LibraryCatalog, type GovernanceSnapshot } from "./library-governance";
 import { defaultProviderSettings, defaultRoleModels } from "./model-router";
 import { createInitialSnapshot, type WorkflowSnapshot } from "./state-machine";
@@ -78,6 +79,8 @@ export interface CouncilStore {
   deleteLibraryEntry(id: string): Promise<void>;
   getLibraryCatalog(): Promise<LibraryCatalog>;
   saveLibraryCatalog(catalog: LibraryCatalog): Promise<void>;
+  ensureCharterSeeded?(locale?: string): Promise<void>;
+  seedLibraryIfEmpty?(locale?: string): Promise<void>;
 }
 
 export class MemoryCouncilStore implements CouncilStore {
@@ -172,10 +175,15 @@ export class MemoryCouncilStore implements CouncilStore {
     });
   }
   async seedLibraryIfEmpty(locale: Locale = DEFAULT_LOCALE) {
-    if (this.catalog.works.size > 0) return;
-    for (const entry of seedLibraryEntries(undefined, locale)) {
-      await this.saveLibraryEntry({ ...entry, sourceNode: "manual" });
+    if (this.catalog.works.size === 0) {
+      for (const entry of seedLibraryEntries(undefined, locale)) {
+        await this.saveLibraryEntry({ ...entry, sourceNode: "manual" });
+      }
     }
+    ensureCharter(this.catalog, locale);
+  }
+  async ensureCharterSeeded(locale: Locale = DEFAULT_LOCALE) {
+    ensureCharter(this.catalog, locale);
   }
   async getLibraryCatalog() {
     return this.catalog;

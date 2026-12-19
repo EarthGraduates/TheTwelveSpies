@@ -31,7 +31,10 @@ export async function seedIfEmpty(store: SqliteCouncilStore) {
   mkdirSync(DATA_DIR, { recursive: true });
   await store.seedLibraryIfEmpty("en");
   for (const entry of await store.listLibrary()) {
-    if (/[\u4e00-\u9fff]/.test(`${entry.title}${entry.summary}${entry.body}`)) {
+    if (
+      entry.id !== "lib-t0-charter" &&
+      /[\u4e00-\u9fff]/.test(`${entry.title}${entry.summary}${entry.body}`)
+    ) {
       await store.deleteLibraryEntry(entry.id);
     }
   }

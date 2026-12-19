@@ -4,6 +4,7 @@ import {
   defaultRoleModels,
   normalizeAcl,
   seedLibraryEntries,
+  ensureCharter,
   LibraryCatalog,
   type ArtifactKind,
   type GovernanceSnapshot,
@@ -385,13 +386,23 @@ export class SqliteCouncilStore implements CouncilStore {
 
   async seedLibraryIfEmpty(locale: "en" | "zh-CN" = "en") {
     const existing = await this.listLibrary();
-    if (existing.length > 0) return;
-    for (const entry of seedLibraryEntries(undefined, locale)) {
-      await this.saveLibraryEntry(entry);
+    if (existing.length === 0) {
+      for (const entry of seedLibraryEntries(undefined, locale)) {
+        await this.saveLibraryEntry(entry);
+      }
+    }
+    await this.ensureCharterSeeded(locale);
+  }
+
+  async ensureCharterSeeded(locale: "en" | "zh-CN" = "en") {
+    const catalog = await this.getLibraryCatalog();
+    if (ensureCharter(catalog, locale)) {
+      await this.saveLibraryCatalog(catalog);
     }
   }
 
   async refreshCanonicalLibrary(locale: "en" | "zh-CN" = "en") {
+    await this.ensureCharterSeeded(locale);
     for (const entry of seedLibraryEntries(undefined, locale)) {
       const current = await this.getLibraryEntry(entry.id);
       await this.saveLibraryEntry({

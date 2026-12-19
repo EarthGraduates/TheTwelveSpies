@@ -1,11 +1,30 @@
 import { normalizeLocale, type Locale } from "./locale";
 import type {
+  Ground,
   InquiryReport,
   IssueCard,
   MajorityReport,
   Resolution,
   TenthManReport,
 } from "./types";
+
+function groundsMarkdown(grounds: Ground[] | undefined, zh: boolean): string[] {
+  return [
+    "",
+    zh ? "## 依据 / 证据" : "## Grounds / Evidence",
+    ...(grounds && grounds.length
+      ? grounds.map((ground) => {
+          const ref =
+            ground.kind === "library"
+              ? `${ground.workId ?? ""}${ground.revisionId ? ` / ${ground.revisionId}` : ""}`
+              : ground.kind === "source"
+                ? `${ground.url ?? ""} (${ground.sourceLevel ?? ""})`
+                : ground.artifactPath ?? "";
+          return `- **${ground.id}** ${ground.kind}: ${ref} — ${ground.note}`;
+        })
+      : [zh ? "- （缺失）" : "- (missing)"]),
+  ];
+}
 
 export function issueCardMarkdown(card: IssueCard, locale: Locale | string = "en"): string {
   const zh = normalizeLocale(locale) === "zh-CN";
@@ -32,6 +51,7 @@ export function issueCardMarkdown(card: IssueCard, locale: Locale | string = "en
     "",
     zh ? `## 原始需求` : `## Raw demand`,
     card.rawDemand,
+    ...groundsMarkdown(card.grounds, zh),
     "",
   ].join("\n");
 }
@@ -88,6 +108,7 @@ export function majorityReportMarkdown(report: MajorityReport, locale: Locale | 
             `- ${item.action === "created" ? (zh ? "新建" : "created") : zh ? "更新" : "updated"} ${item.title} | ${item.category}`,
         )
       : [zh ? "- （无）" : "- (none)"]),
+    ...groundsMarkdown(report.grounds, zh),
     "",
   ].join("\n");
 }
@@ -108,6 +129,7 @@ export function tenthManMarkdown(report: TenthManReport, locale: Locale | string
     ...report.challengesToVetoes.map(
       (item) => `- **${item.id}** ${zh ? "否决" : "Veto"} "${item.vetoItem}": ${item.missedCompromise}`,
     ),
+    ...groundsMarkdown(report.grounds, zh),
     "",
   ].join("\n");
 }
@@ -139,6 +161,7 @@ export function resolutionMarkdown(resolution: Resolution, locale: Locale | stri
     "",
     zh ? `## 定量推演` : `## Quantitative notes`,
     resolution.quantitativeNotes,
+    ...groundsMarkdown(resolution.grounds, zh),
     "",
   ].join("\n");
 }
@@ -153,6 +176,7 @@ export function inquiryMarkdown(report: InquiryReport, locale: Locale | string =
       : `Verdict: ${report.verdict === "pass" ? "pass, recommend closure" : "fail"}`,
     "",
     report.notes,
+    ...groundsMarkdown(report.grounds, zh),
     "",
     zh ? `## 证据路径` : `## Evidence paths`,
     ...report.evidencePaths.map((item) => `- ${item}`),

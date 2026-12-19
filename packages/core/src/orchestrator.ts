@@ -1,4 +1,5 @@
 import { assembleContext, DEFAULT_ROLE_ACLS, normalizeAcl, type ArtifactBag } from "./acl";
+import { evaluateGroundsGate, libraryViewFromCatalog } from "./grounds";
 import {
   classifyIssue,
   ingestResearchEntries,
@@ -264,15 +265,31 @@ export class CouncilOrchestrator {
     });
     this.emit({ type: "ledger", issueId, node: role });
 
-    const gate = await this.evaluateNodeGate(issueId, role, issue.locale ?? "en");
+    if (this.options.store.seedLibraryIfEmpty) {
+      await this.options.store.seedLibraryIfEmpty(issue.locale ?? "en");
+    } else if (this.options.store.ensureCharterSeeded) {
+      await this.options.store.ensureCharterSeeded(issue.locale ?? "en");
+    }
+    const stageGate = await this.evaluateNodeGate(issueId, role, issue.locale ?? "en");
     await this.options.store.appendGateLog({
       id: crypto.randomUUID(),
       issueId,
       node: role,
-      result: gate,
+      result: stageGate,
       createdAt: new Date().toISOString(),
     });
-    this.emit({ type: "gate", issueId, node: role, result: gate });
+    this.emit({ type: "gate", issueId, node: role, result: stageGate });
+
+    const groundsGate = await this.evaluateGroundsForNode(issueId, role, issue.locale ?? "en");
+    await this.options.store.appendGateLog({
+      id: crypto.randomUUID(),
+      issueId,
+      node: role,
+      result: groundsGate,
+      createdAt: new Date().toISOString(),
+    });
+    this.emit({ type: "gate", issueId, node: role, result: groundsGate });
+    const gate = stageGate.verdict === "pass" ? groundsGate : stageGate;
 
     if (role === "research") {
       await this.settleResearchLibrary(issueId, context.libraryEntries);
@@ -372,6 +389,35 @@ export class CouncilOrchestrator {
       markdown: majorityReportMarkdown(next, issue.locale ?? "en"),
       updatedAt: new Date().toISOString(),
     });
+  }
+
+  async evaluateGroundsForNode(
+    issueId: string,
+    role: RoleId,
+    locale = "en",
+  ): Promise<GateResult> {
+    await this.options.store.ensureCharterSeeded?.(locale);
+    const catalog = await this.options.store.getLibraryCatalog();
+    const artifacts = await this.options.store.getArtifacts(issueId);
+    const kind =
+      role === "proposal"
+        ? "issue_card"
+        : role === "research"
+          ? "majority_report"
+          : role === "tenth_man"
+            ? "tenth_man_report"
+            : role === "prototype"
+              ? "resolution"
+              : "inquiry_report";
+    const payload = artifacts.find((item) => item.kind === kind)?.payload as
+      | { grounds?: import("./types").Ground[] }
+      | undefined;
+    return evaluateGroundsGate(
+      payload?.grounds,
+      libraryViewFromCatalog(catalog),
+      locale,
+      kind,
+    );
   }
 
   async evaluateNodeGate(issueId: string, role: RoleId, locale = "en"): Promise<GateResult> {

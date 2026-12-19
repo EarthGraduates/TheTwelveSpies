@@ -2,6 +2,19 @@ import { z } from "zod";
 
 export const sourceLevelSchema = z.enum(["L1", "L2", "L3", "L4"]);
 
+export const groundSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["library", "source", "artifact"]),
+  workId: z.string().optional(),
+  revisionId: z.string().optional(),
+  url: z.string().optional(),
+  sourceLevel: sourceLevelSchema.optional(),
+  artifactPath: z.string().optional(),
+  note: z.string(),
+});
+
+export const groundsSchema = z.array(groundSchema).min(1);
+
 export const sourceRefSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -25,6 +38,7 @@ export const issueCardSchema = z.object({
   enterpriseAlignment: z.string(),
   hypotheses: z.array(hypothesisSchema),
   rawDemand: z.string(),
+  grounds: z.array(groundSchema).min(1),
 });
 
 export const researchDraftSchema = z.object({
@@ -94,6 +108,7 @@ export const majorityReportSchema = z.object({
       }),
     )
     .optional(),
+  grounds: z.array(groundSchema).min(1),
 });
 
 export const tenthManReportSchema = z.object({
@@ -113,6 +128,7 @@ export const tenthManReportSchema = z.object({
     }),
   ),
   overallDissent: z.string().min(1),
+  grounds: z.array(groundSchema).min(1),
 });
 
 export const councilResponsesSchema = z.array(
@@ -143,6 +159,7 @@ export const resolutionSchema = z.object({
   ),
   quantitativeNotes: z.string(),
   citedLibraryIds: z.array(z.string()).optional(),
+  grounds: z.array(groundSchema).min(1),
 });
 
 export const deliveryEvidenceSchema = z.object({
@@ -171,6 +188,7 @@ export const inquiryReportSchema = z.object({
   ),
   verdict: z.enum(["pass", "fail"]),
   notes: z.string(),
+  grounds: z.array(groundSchema).min(1),
 });
 
 export const roleAclSchema = z.object({
