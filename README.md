@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 TheTwelveSpies is a decision-governance workbench for high-stakes enterprise, regulatory, and system-architecture choices. Humans define the council. Specialized roles deliberate under isolation. Deterministic code gates refuse any artifact that cannot show its grounds.
 
-This repository is the single-node MVP: Bun, Hono, React Flow, SQLite, a governed knowledge library, a seeded `T0` Library Charter, and six zero-model-cost hard gates. With no API key, the Demo Provider still runs the full loop, including gate blocks and a simulated cost ledger.
+This repository is currently an early attempt at this concept, and we welcome more people to join and build it together. It is a single-node MVP: Bun, Hono, React Flow, SQLite, a governed knowledge library, a seeded `T0` Library Charter, and six zero-model-cost hard gates. Without an API key, the Demo Provider still runs the full flow, including gate blocks and a simulated cost ledger.
 
 The default language is **English**. The workbench header can switch to **中文**. The choice is stored in `localStorage` and backend settings.
 
