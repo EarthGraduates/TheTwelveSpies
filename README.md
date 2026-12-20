@@ -10,6 +10,26 @@ I hope this idea spreads as widely as possible—please do not sell or commercia
 
 The default language is **English**. The workbench header can switch to **中文**. The choice is stored in `localStorage` and backend settings.
 
+## Workbench Preview
+
+These screenshots are from the live English workbench on the seeded Demo Provider data. They show the human-owned council loop, the Grounds gate, and the constitutional library.
+
+![Five-node council canvas for a closed settlement issue, with Passed status on proposal, research, Tenth Man, prototype, and inquiry, plus the header token and cost ledger](./docs/screenshots/01-council-canvas.png)
+
+The canvas keeps the five-node topology inspectable while an issue runs: `proposal` → `research` → `tenth_man` → `prototype` → `inquiry`. Node status, reject edges, and the token/cost summary stay visible so a human can steer the loop.
+
+![Prototype Officer drawer showing structured Grounds / Evidence citations to the T0 Charter and an L1 source, with the Resolution gate and Evidence / Grounds gate passing](./docs/screenshots/02-grounds-and-gates.png)
+
+Opening a node exposes the artifact, its structured **Grounds / Evidence** citations, and the hard-gate log. A stage advances only when the stage gate and the Evidence / Grounds gate both pass.
+
+![Library view with the pinned T0 Library Charter, Nobel Prize categories, and the Auto-trigger Council workflow on Markdown edit switch turned off](./docs/screenshots/03-library-t0-charter.png)
+
+The Library pins the cross-domain `T0` charter (`lib-t0-charter`, Articles I–IV) above the six Nobel categories. **Auto-trigger Council workflow on Markdown edit** stays off by default, so a human edit does not start a council run until someone opts in.
+
+![Library governance detail for a T2 work flagged proposed, with immutable revision diffs and an open human-versus-agent conflict awaiting a human ruling](./docs/screenshots/04-library-governance-conflicts.png)
+
+Governance detail shows authority tiers, signal flags, and immutable revision history. When an agent write-back cannot overwrite a human revision, the Conflicts panel keeps the ruling with a human after any Tenth Man suggestion.
+
 ## The decision-layer vacuum
 
 Today the industry has increasingly strong tools for the **implementation / execution layer**, and almost nothing for the **decision layer**.
@@ -317,4 +337,4 @@ Coverage includes state-machine flow and reject loops; Tenth Man ACL isolation; 
 This repository uses a dual-scope license split.
 
 - **Source code** is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) (`PolyForm-Noncommercial-1.0.0`). Noncommercial use, modification, and sharing are welcome. Commercial use and commercial resale are prohibited.
-- **Documentation, methodology, and the `T0` Charter** — including `README.md`, `README.zh-CN.md`, and charter/governance docs — are licensed under [CC BY-NC-SA 4.0](./LICENSE-DOCS) (`CC-BY-NC-SA-4.0`). Attribution is required, use is noncommercial only, and adaptations must share alike.
+- **Documentation, methodology, and the `T0` Charter** — including `README.md`, `README.zh-CN.md`, and charter/governance docs — are licensed under [CC BY-NC-SA 4.0](./docs/LICENSE-DOCS.md) (`CC-BY-NC-SA-4.0`). Attribution is required, use is noncommercial only, and adaptations must share alike.
