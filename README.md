@@ -6,6 +6,8 @@ TheTwelveSpies is a decision-governance workbench for high-stakes enterprise, re
 
 This repository is currently an early attempt at this concept, and we welcome more people to join and build it together. It is a single-node MVP: Bun, Hono, React Flow, SQLite, a governed knowledge library, a seeded `T0` Library Charter, and six zero-model-cost hard gates. Without an API key, the Demo Provider still runs the full flow, including gate blocks and a simulated cost ledger.
 
+I hope this idea spreads as widely as possible—please do not sell or commercialize this project.
+
 The default language is **English**. The workbench header can switch to **中文**. The choice is stored in `localStorage` and backend settings.
 
 ## The decision-layer vacuum
@@ -309,3 +311,10 @@ Coverage includes state-machine flow and reject loops; Tenth Man ACL isolation; 
 - Research drawer shows priority library hits and entries saved in that run
 - SSE streams node start, gate results, and status changes
 - Library view: Nobel category navigation, search, create/edit, retract, version history, conflicts, Tenth Man suggestion, human resolve, change ledger, Sync Markdown, and the auto-trigger switch
+
+## License
+
+This repository uses a dual-scope license split.
+
+- **Source code** is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) (`PolyForm-Noncommercial-1.0.0`). Noncommercial use, modification, and sharing are welcome. Commercial use and commercial resale are prohibited.
+- **Documentation, methodology, and the `T0` Charter** — including `README.md`, `README.zh-CN.md`, and charter/governance docs — are licensed under [CC BY-NC-SA 4.0](./LICENSE-DOCS) (`CC-BY-NC-SA-4.0`). Attribution is required, use is noncommercial only, and adaptations must share alike.
