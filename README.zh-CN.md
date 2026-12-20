@@ -10,6 +10,26 @@ TheTwelveSpies 是一套决策治理工作台，面向高风险的企业、监�
 
 默认语言为 **English**。工作台页眉可切换到 **中文**。选择会写入 `localStorage` 与后端设置。
 
+## 系统界面预览
+
+以下截图来自默认英文界面、预置 Demo Provider 数据下的实时工作台，分别对应人掌控的议会回路、依据门，以及宪制性资料库。
+
+![已结案结算议题的五节点议会画布，提案、调研、第十人、推演验证与问询均为已通过，页眉显示 Token 与费用账本](./docs/screenshots/01-council-canvas.png)
+
+画布让五节点拓扑在议题运行中保持可检查：`proposal` → `research` → `tenth_man` → `prototype` → `inquiry`。节点状态、驳回边和 Token / 费用汇总始终可见，便于人工介入。
+
+![推演验证官抽屉展示指向 T0 宪章与 L1 信源的结构化依据 / 证据，决议门与依据门均已通过](./docs/screenshots/02-grounds-and-gates.png)
+
+打开节点即可查看产物、结构化 **依据 / 证据** 引用和硬门禁日志。某一阶段只有在本阶段门禁与依据门都通过后才能前进。
+
+![资料库视图：置顶的 T0 资料库宪章、诺贝尔奖分类，以及默认关闭的 Markdown 编辑后自动触发议会全流程开关](./docs/screenshots/03-library-t0-charter.png)
+
+资料库把跨领域 `T0` 宪章（`lib-t0-charter`，第一条至第四条）固定在六个诺贝尔分类之上。**Markdown 编辑后自动触发议会全流程** 默认关闭，人工改稿不会在明确选择之前启动议会。
+
+![资料库治理详情：T2 作品升起 proposed 信号旗，展示不可变修订 diff，以及待人工裁决的 human-vs-agent 冲突](./docs/screenshots/04-library-governance-conflicts.png)
+
+治理详情展示权威位阶、信号旗和不可变修订历史。Agent 写回不能覆盖人工修订时，冲突面板在第十人建议之后仍把最终裁决留给人工。
+
 ## 决策层真空
 
 今天，**实现 / 执行层**的工具越来越强，**决策层**却几乎是空白。
@@ -317,4 +337,4 @@ bun test
 本仓库按范围拆分授权。
 
 - **源代码**适用 [PolyForm Noncommercial License 1.0.0](./LICENSE)（`PolyForm-Noncommercial-1.0.0`）。欢迎非商业使用、修改与分享；禁止商业使用与商业转售。
-- **文档、方法论与 `T0` 宪章**——包括 `README.md`、`README.zh-CN.md`，以及宪章/治理文档——适用 [CC BY-NC-SA 4.0](./LICENSE-DOCS)（`CC-BY-NC-SA-4.0`）。须署名，仅限非商业使用，演绎作品须以相同方式共享。
+- **文档、方法论与 `T0` 宪章**——包括 `README.md`、`README.zh-CN.md`，以及宪章/治理文档——适用 [CC BY-NC-SA 4.0](./docs/LICENSE-DOCS.md)（`CC-BY-NC-SA-4.0`）。须署名，仅限非商业使用，演绎作品须以相同方式共享。
